@@ -21,6 +21,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 OMNIROUTE_HOST = "127.0.0.1"
 OMNIROUTE_PORT = 20128
 
+def resolve_npm() -> str:
+    """Resolve npm via PATH first, then common macOS install paths."""
+    found = shutil.which("npm")
+    if found:
+        return found
+    for candidate in ("/usr/local/bin/npm", "/opt/homebrew/bin/npm"):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return "npm"
+
+
 class OmniRouteProcessManager:
     _instance: Optional["OmniRouteProcessManager"] = None
     _process: Optional[subprocess.Popen] = None
@@ -48,12 +59,14 @@ class OmniRouteProcessManager:
             logger.info("⚡ OmniRoute Gateway is already online on port %d", OMNIROUTE_PORT)
             return True
 
-        npm_path = (
-            shutil.which("npm") or 
-            "/usr/local/bin/npm" or 
-            "/opt/homebrew/bin/npm" or 
-            "npm"
-        )
+        # Pre-flight: fail in <1ms instead of polling 25s if root deps are missing
+        if not (REPO_ROOT / "node_modules" / "next").exists():
+            msg = "OmniRoute cannot start: root node_modules/next is missing. Run `npm install`."
+            logger.error(msg)
+            print(f"\033[91m⚠️ [SYNORA] {msg}\033[0m")
+            return False
+
+        npm_path = resolve_npm()
 
         logs_dir = REPO_ROOT / "logs"
         logs_dir.mkdir(parents=True, exist_ok=True)
@@ -77,14 +90,23 @@ class OmniRouteProcessManager:
             print(f"\033[91m⚠️ [SYNORA] Failed to automatically launch OmniRoute: {exc}\033[0m")
             return False
 
-        # Poll until online or timeout
-        start = time.time()
-        while time.time() - start < wait_seconds:
+        # Poll until online, process crashes, or timeout
+        start = time.monotonic()
+        while time.monotonic() - start < wait_seconds:
             if self.is_listening():
-                elapsed = round(time.time() - start, 1)
+                elapsed = round(time.monotonic() - start, 1)
                 print(f"\033[92m✅ [SYNORA] OmniRoute AI Gateway is now ONLINE on http://127.0.0.1:{OMNIROUTE_PORT}/v1 ({elapsed}s, PID: {self._process.pid})\033[0m")
                 logger.info("OmniRoute became ready in %.1fs", elapsed)
                 return True
+            if self._process and self._process.poll() is not None:
+                exit_code = self._process.poll()
+                try:
+                    tail = log_file.read_text(encoding="utf-8")[-1500:]
+                except Exception:
+                    tail = "<unavailable>"
+                logger.error("OmniRoute crashed on boot (exit=%s). Tail:\n%s", exit_code, tail)
+                print(f"\033[91m⚠️ [SYNORA] OmniRoute exited early (code {exit_code}). Check logs/omniroute.log.\033[0m")
+                return False
             time.sleep(0.5)
 
         logger.warning("OmniRoute process spawned (PID: %s), still starting up in background...", self._process.pid if self._process else "unknown")

@@ -7,20 +7,12 @@ from pydantic import BaseModel
 
 from backend.config import settings
 
-import os
-import time
-import json
-import httpx
-from typing import Dict, Any, List, Optional, AsyncGenerator
-from pydantic import BaseModel
-
-from backend.config import settings
-
 # Battle-tested cloud models exposed through OmniRoute with zero API key configuration needed
 VERIFIED_FREE_MODELS: List[str] = [
     "ddgw/claude-haiku-4-5",     # Anthropic Claude 4.5 Haiku
-    "ddgw/gpt-5.4-mini",         # OpenAI GPT
-    "ddgw/mistral-small-2603",   # Mistral Small
+    "ddgw/gpt-5.4-mini",         # OpenAI GPT-5.4 Mini
+    "ddgw/gpt-5.6-luna",         # OpenAI GPT-5.6 Luna
+    "ddgw/mistral-small-2603",   # Mistral Small 4
     "ddgw/tinfoil/gpt-oss-120b", # Open-source 120B reasoning model
     "ddgw/tinfoil/gemma4-31b",   # Google Gemma 4 31B
 ]
@@ -50,6 +42,19 @@ MODEL_ALIAS_MAP: Dict[str, str] = {
     "omniroute-gemma": "ddgw/tinfoil/gemma4-31b",
     "omniroute-deepseek-v3": "ddgw/tinfoil/gpt-oss-120b",
     "omniroute-llama-3.3-70b": "ddgw/tinfoil/gpt-oss-120b",
+
+    # Apinex Cloud Models
+    "glm-5.3": "free/glm-5.3",
+    "GLM 5.3": "free/glm-5.3",
+    "glm-5.3-flash": "free/glm-5.3-flash",
+    "GLM-5.3 Flash": "free/glm-5.3-flash",
+    "apinex/glm-5.3-flash": "free/glm-5.3-flash",
+    "deepseek-v4.1-flash": "free/deepseek-v4.1-flash",
+    "DeepSeek V4.1 Flash 1017": "free/deepseek-v4.1-flash",
+    "deepseek-v4-flash": "free/deepseek-v4-flash-0731",
+    "DeepSeek V4 Flash": "free/deepseek-v4-flash-0731",
+    "deepseek-v4-pro": "free/deepseek-v4-pro-0813",
+    "DeepSeek V4 Pro": "free/deepseek-v4-pro-0813",
 
     # Local Ollama model redirects when routing through OmniRoute
     "qwen2.5-coder:7b": "ddgw/gpt-5.4-mini",
@@ -124,6 +129,16 @@ class OmniRouteClient:
                         "models_count": len(ids),
                         "models": ids
                     }
+                if res.status_code == 401:
+                    # OmniRoute is online; /v1/models requires auth, while free ddgw/* models work on /v1/chat/completions
+                    return {
+                        "status": "connected",
+                        "online": True,
+                        "base_url": self.base_url,
+                        "models_count": len(VERIFIED_FREE_MODELS),
+                        "models": list(VERIFIED_FREE_MODELS),
+                        "auth_required_for_catalog": True,
+                    }
                 return {
                     "status": "error",
                     "online": False,
@@ -155,6 +170,18 @@ class OmniRouteClient:
             pass
         return []
 
+    def _target_endpoint_and_headers(self, target_model: str) -> tuple[str, Dict[str, str]]:
+        """Routes Apinex models directly to Apinex using each model's configured API key."""
+        apx_key = settings.get_apinex_key(target_model)
+        if apx_key:
+            headers = {
+                "Content-Type": "application/json",
+                "User-Agent": "SYNORA-AI-Agent/0.5.0 (Apinex-Direct)",
+                "Authorization": f"Bearer {apx_key}",
+            }
+            return settings.APINEX_BASE_URL.rstrip("/"), headers
+        return self.base_url, self._headers()
+
     async def _post_chat(
         self,
         client: httpx.AsyncClient,
@@ -176,10 +203,11 @@ class OmniRouteClient:
         if temperature is not None:
             payload["temperature"] = temperature
 
+        endpoint_base, headers = self._target_endpoint_and_headers(target_model)
         return await client.post(
-            f"{self.base_url}/chat/completions",
+            f"{endpoint_base}/chat/completions",
             json=payload,
-            headers=self._headers()
+            headers=headers
         )
 
     async def chat_completion(
@@ -305,5 +333,83 @@ class OmniRouteClient:
             "provider": "omniroute",
             "model": target_model
         }
+
+    async def generate_image(
+        self,
+        model: str,
+        prompt: str,
+        size: str = "1024x1024"
+    ) -> Dict[str, Any]:
+        """Generates an image via OmniRoute's /v1/images/generations endpoint."""
+        start = time.perf_counter()
+        payload = {"model": model, "prompt": prompt, "size": size, "n": 1}
+        try:
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                res = await client.post(
+                    f"{self.base_url}/images/generations",
+                    json=payload,
+                    headers=self._headers(),
+                )
+                elapsed_ms = (time.perf_counter() - start) * 1000
+                if res.status_code == 200:
+                    data = res.json()
+                    items = data.get("data", [])
+                    first = items[0] if items else {}
+                    url = first.get("url")
+                    b64 = first.get("b64_json")
+                    if b64 and not url:
+                        url = f"data:image/png;base64,{b64}"
+                    return {
+                        "success": True,
+                        "media_type": "image",
+                        "url": url,
+                        "model": model,
+                        "elapsed_ms": elapsed_ms,
+                    }
+                return {
+                    "success": False,
+                    "error": f"Image API HTTP {res.status_code}: {res.text[:250]}",
+                    "status_code": res.status_code,
+                    "elapsed_ms": elapsed_ms,
+                }
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    async def generate_video(
+        self,
+        model: str,
+        prompt: str
+    ) -> Dict[str, Any]:
+        """Generates a video via OmniRoute's /v1/videos/generations endpoint."""
+        start = time.perf_counter()
+        payload = {"model": model, "prompt": prompt}
+        try:
+            async with httpx.AsyncClient(timeout=180.0) as client:
+                res = await client.post(
+                    f"{self.base_url}/videos/generations",
+                    json=payload,
+                    headers=self._headers(),
+                )
+                elapsed_ms = (time.perf_counter() - start) * 1000
+                if res.status_code == 200:
+                    data = res.json()
+                    items = data.get("data", [])
+                    first = items[0] if items else {}
+                    url = first.get("url") or data.get("url") or data.get("video_url")
+                    return {
+                        "success": True,
+                        "media_type": "video",
+                        "url": url,
+                        "model": model,
+                        "elapsed_ms": elapsed_ms,
+                    }
+                return {
+                    "success": False,
+                    "error": f"Video API HTTP {res.status_code}: {res.text[:250]}",
+                    "status_code": res.status_code,
+                    "elapsed_ms": elapsed_ms,
+                }
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
 omniroute_client = OmniRouteClient()

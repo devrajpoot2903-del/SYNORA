@@ -31,7 +31,67 @@ class ModelRegistry:
     def _load_default_catalog(self):
         """Initializes catalog of OmniRoute cloud flagships and 30 open-weight models."""
         catalog = [
-            # Tier 0: OmniRoute Cloud Flagship Models (376 Providers Gateway)
+            # Tier 0: Direct Cloud & OmniRoute Flagship Models
+            ModelProfile(
+                id="free/glm-5.3-flash",
+                name="GLM-5.3 Flash (Apinex)",
+                family="GLM",
+                parameters="Flash",
+                specialties=["coding", "fast-reasoning", "synthesis", "general", "conversational"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/glm-5.3",
+                name="GLM 5.3 (Apinex)",
+                family="GLM",
+                parameters="Flagship",
+                specialties=["coding", "reasoning", "synthesis", "general"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/deepseek-v4.1-flash",
+                name="DeepSeek V4.1 Flash 1017 (Apinex)",
+                family="DeepSeek",
+                parameters="V4.1 Flash",
+                specialties=["coding", "fast-reasoning", "general"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/deepseek-v4-flash-0731",
+                name="DeepSeek V4 Flash (Apinex)",
+                family="DeepSeek",
+                parameters="V4 Flash",
+                specialties=["coding", "fast-reasoning", "general"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/deepseek-v4-pro-0813",
+                name="DeepSeek V4 Pro (Apinex)",
+                family="DeepSeek",
+                parameters="V4 Pro",
+                specialties=["reasoning", "architecture", "review", "coding"],
+                recommended_role="reviewer",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
             ModelProfile(
                 id="claude-3-7-sonnet",
                 name="Claude 3.7 Sonnet (OmniRoute)",
@@ -50,6 +110,50 @@ class ModelRegistry:
                 parameters="Flagship",
                 specialties=["coding", "refactoring", "debugging", "python", "javascript"],
                 recommended_role="specialist",
+                context_window=200000,
+                tier=0,
+                provider="omniroute"
+            ),
+            ModelProfile(
+                id="claude-sonnet-4-6",
+                name="Claude Sonnet 4.6 (OmniRoute)",
+                family="Anthropic",
+                parameters="Cloud Flagship",
+                specialties=["coding", "reasoning", "architecture", "writing"],
+                recommended_role="specialist",
+                context_window=200000,
+                tier=0,
+                provider="omniroute"
+            ),
+            ModelProfile(
+                id="claude-opus-4-6-thinking",
+                name="Claude Opus 4.6 Thinking (OmniRoute)",
+                family="Anthropic",
+                parameters="Cloud Reasoning",
+                specialties=["reasoning", "architecture", "review", "math"],
+                recommended_role="reviewer",
+                context_window=200000,
+                tier=0,
+                provider="omniroute"
+            ),
+            ModelProfile(
+                id="anthropic/claude-sonnet-4.5",
+                name="Claude Sonnet 4.5 (OmniRoute)",
+                family="Anthropic",
+                parameters="Cloud Flagship",
+                specialties=["coding", "refactoring", "analysis", "general"],
+                recommended_role="specialist",
+                context_window=200000,
+                tier=0,
+                provider="omniroute"
+            ),
+            ModelProfile(
+                id="anthropic/claude-opus-4.5",
+                name="Claude Opus 4.5 (OmniRoute)",
+                family="Anthropic",
+                parameters="Cloud Flagship",
+                specialties=["reasoning", "architecture", "synthesis", "review"],
+                recommended_role="reviewer",
                 context_window=200000,
                 tier=0,
                 provider="omniroute"

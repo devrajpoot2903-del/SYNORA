@@ -117,6 +117,42 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_conv_updated ON conversation_sessions(updated_at)")
 
+    # Users table for authentication, email verification, password reset & onboarding
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            display_name TEXT DEFAULT '',
+            is_verified INTEGER DEFAULT 0,
+            verification_code TEXT,
+            reset_code TEXT,
+            onboarded INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # Local analytics & error tracking tables
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS app_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_name TEXT NOT NULL,
+            user_id TEXT,
+            properties TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS app_errors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source TEXT NOT NULL,
+            message TEXT NOT NULL,
+            stack TEXT,
+            user_id TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     conn.commit()
     conn.close()
 
@@ -326,6 +362,93 @@ def get_session_history(session_id: str, limit: int = 10) -> List[Dict[str, Any]
     conn.close()
     return results
 
+
+_MEMORY_STOPWORDS = {
+    "a_stop_unused", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "what", "which", "who", "whom", "whose", "when", "where", "why", "how",
+    "tell", "me", "please", "can", "could", "would", "should", "will", "do", "does", "did",
+    "have", "has", "had", "value", "of", "in", "on", "at", "to", "for", "from", "with",
+    "by", "about", "as", "into", "like", "through", "after", "before", "between",
+    "and", "or", "but", "if", "then", "so", "than", "that", "this", "these", "those",
+    "it", "its", "my", "your", "our", "their", "i", "you", "we", "they",
+    "remember", "recall", "previous", "earlier", "chat", "last", "time", "someday",
+    "define", "defined", "suppose", "say", "know", "current", "continue",
+}
+
+
+def extract_memory_keywords(query: str) -> List[str]:
+    """Extracts meaningful keywords (including single-letter variables like 'a', 'x') from a query."""
+    import re
+    tokens = re.findall(r"[A-Za-z0-9_.-]+", (query or "").lower())
+    seen = set()
+    keywords: List[str] = []
+    for tok in tokens:
+        if tok in _MEMORY_STOPWORDS:
+            continue
+        if tok not in seen:
+            seen.add(tok)
+            keywords.append(tok)
+    return keywords
+
+
+def search_chat_memory(
+    query: str,
+    exclude_session_id: Optional[str] = None,
+    limit: int = 4,
+    scan_limit: int = 300,
+) -> List[Dict[str, Any]]:
+    """
+    Searches past chat turns across all sessions for keyword matches (including short variable names
+    like 'a' or 'x') so any model can recall previously defined facts.
+    """
+    import re
+    keywords = extract_memory_keywords(query)
+    if not keywords:
+        return []
+
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    if exclude_session_id:
+        cursor.execute("""
+            SELECT id, session_id, turn_index, timestamp, user_prompt, final_response
+            FROM chat_history
+            WHERE session_id != ?
+            ORDER BY id DESC
+            LIMIT ?
+        """, (exclude_session_id, scan_limit))
+    else:
+        cursor.execute("""
+            SELECT id, session_id, turn_index, timestamp, user_prompt, final_response
+            FROM chat_history
+            ORDER BY id DESC
+            LIMIT ?
+        """, (scan_limit,))
+    rows = cursor.fetchall()
+    conn.close()
+
+    patterns = [(kw, re.compile(rf"\b{re.escape(kw)}\b", re.IGNORECASE)) for kw in keywords]
+    scored: List[tuple[int, int, Dict[str, Any]]] = []
+    for row in rows:
+        haystack = f"{row['user_prompt'] or ''}\n{row['final_response'] or ''}"
+        score = sum(1 for _, pat in patterns if pat.search(haystack))
+        if score > 0:
+            scored.append((
+                score,
+                row["id"],
+                {
+                    "id": row["id"],
+                    "session_id": row["session_id"],
+                    "turn_index": row["turn_index"],
+                    "timestamp": row["timestamp"],
+                    "user_prompt": row["user_prompt"],
+                    "final_response": row["final_response"],
+                },
+            ))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[:limit]]
+
 def get_all_sessions(limit: int = 50) -> List[Dict[str, Any]]:
     """Retrieves active sessions with auto-detected title, message preview, and turn counts."""
     conn = sqlite3.connect(DB_FILE)
@@ -383,6 +506,95 @@ def get_all_sessions(limit: int = 50) -> List[Dict[str, Any]]:
     conn.close()
     return results
 
+
+
+
+_MEMORY_STOPWORDS = {
+    "a_stop_unused", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "what", "which", "who", "whom", "whose", "when", "where", "why", "how",
+    "tell", "me", "please", "can", "could", "would", "should", "will", "do", "does", "did",
+    "have", "has", "had", "value", "of", "in", "on", "at", "to", "for", "from", "with",
+    "by", "about", "as", "into", "like", "through", "after", "before", "between",
+    "and", "or", "but", "if", "then", "so", "than", "that", "this", "these", "those",
+    "it", "its", "my", "your", "our", "their", "i", "you", "we", "they",
+    "remember", "recall", "previous", "earlier", "chat", "last", "time", "someday",
+    "define", "defined", "suppose", "say", "know", "current", "continue",
+}
+
+
+def extract_memory_keywords(query: str) -> List[str]:
+    """Extracts meaningful keywords (including single-letter variables like 'a', 'x') from a query."""
+    import re
+    tokens = re.findall(r"[A-Za-z0-9_.-]+", (query or "").lower())
+    seen = set()
+    keywords: List[str] = []
+    for tok in tokens:
+        if tok in _MEMORY_STOPWORDS:
+            continue
+        if tok not in seen:
+            seen.add(tok)
+            keywords.append(tok)
+    return keywords
+
+
+def search_chat_memory(
+    query: str,
+    exclude_session_id: Optional[str] = None,
+    limit: int = 4,
+    scan_limit: int = 300,
+) -> List[Dict[str, Any]]:
+    """
+    Searches past chat turns across all sessions for keyword matches (including short variable names
+    like 'a' or 'x') so any model can recall previously defined facts.
+    """
+    import re
+    keywords = extract_memory_keywords(query)
+    if not keywords:
+        return []
+
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    if exclude_session_id:
+        cursor.execute("""
+            SELECT id, session_id, turn_index, timestamp, user_prompt, final_response
+            FROM chat_history
+            WHERE session_id != ?
+            ORDER BY id DESC
+            LIMIT ?
+        """, (exclude_session_id, scan_limit))
+    else:
+        cursor.execute("""
+            SELECT id, session_id, turn_index, timestamp, user_prompt, final_response
+            FROM chat_history
+            ORDER BY id DESC
+            LIMIT ?
+        """, (scan_limit,))
+    rows = cursor.fetchall()
+    conn.close()
+
+    patterns = [(kw, re.compile(rf"\b{re.escape(kw)}\b", re.IGNORECASE)) for kw in keywords]
+    scored: List[tuple[int, int, Dict[str, Any]]] = []
+    for row in rows:
+        haystack = f"{row['user_prompt'] or ''}\n{row['final_response'] or ''}"
+        score = sum(1 for _, pat in patterns if pat.search(haystack))
+        if score > 0:
+            scored.append((
+                score,
+                row["id"],
+                {
+                    "id": row["id"],
+                    "session_id": row["session_id"],
+                    "turn_index": row["turn_index"],
+                    "timestamp": row["timestamp"],
+                    "user_prompt": row["user_prompt"],
+                    "final_response": row["final_response"],
+                },
+            ))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[:limit]]
+
 def get_recent_history(limit: int = 50) -> List[Dict[str, Any]]:
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
@@ -412,6 +624,95 @@ def get_recent_history(limit: int = 50) -> List[Dict[str, Any]]:
         })
     conn.close()
     return results
+
+
+
+
+_MEMORY_STOPWORDS = {
+    "a_stop_unused", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "what", "which", "who", "whom", "whose", "when", "where", "why", "how",
+    "tell", "me", "please", "can", "could", "would", "should", "will", "do", "does", "did",
+    "have", "has", "had", "value", "of", "in", "on", "at", "to", "for", "from", "with",
+    "by", "about", "as", "into", "like", "through", "after", "before", "between",
+    "and", "or", "but", "if", "then", "so", "than", "that", "this", "these", "those",
+    "it", "its", "my", "your", "our", "their", "i", "you", "we", "they",
+    "remember", "recall", "previous", "earlier", "chat", "last", "time", "someday",
+    "define", "defined", "suppose", "say", "know", "current", "continue",
+}
+
+
+def extract_memory_keywords(query: str) -> List[str]:
+    """Extracts meaningful keywords (including single-letter variables like 'a', 'x') from a query."""
+    import re
+    tokens = re.findall(r"[A-Za-z0-9_.-]+", (query or "").lower())
+    seen = set()
+    keywords: List[str] = []
+    for tok in tokens:
+        if tok in _MEMORY_STOPWORDS:
+            continue
+        if tok not in seen:
+            seen.add(tok)
+            keywords.append(tok)
+    return keywords
+
+
+def search_chat_memory(
+    query: str,
+    exclude_session_id: Optional[str] = None,
+    limit: int = 4,
+    scan_limit: int = 300,
+) -> List[Dict[str, Any]]:
+    """
+    Searches past chat turns across all sessions for keyword matches (including short variable names
+    like 'a' or 'x') so any model can recall previously defined facts.
+    """
+    import re
+    keywords = extract_memory_keywords(query)
+    if not keywords:
+        return []
+
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    if exclude_session_id:
+        cursor.execute("""
+            SELECT id, session_id, turn_index, timestamp, user_prompt, final_response
+            FROM chat_history
+            WHERE session_id != ?
+            ORDER BY id DESC
+            LIMIT ?
+        """, (exclude_session_id, scan_limit))
+    else:
+        cursor.execute("""
+            SELECT id, session_id, turn_index, timestamp, user_prompt, final_response
+            FROM chat_history
+            ORDER BY id DESC
+            LIMIT ?
+        """, (scan_limit,))
+    rows = cursor.fetchall()
+    conn.close()
+
+    patterns = [(kw, re.compile(rf"\b{re.escape(kw)}\b", re.IGNORECASE)) for kw in keywords]
+    scored: List[tuple[int, int, Dict[str, Any]]] = []
+    for row in rows:
+        haystack = f"{row['user_prompt'] or ''}\n{row['final_response'] or ''}"
+        score = sum(1 for _, pat in patterns if pat.search(haystack))
+        if score > 0:
+            scored.append((
+                score,
+                row["id"],
+                {
+                    "id": row["id"],
+                    "session_id": row["session_id"],
+                    "turn_index": row["turn_index"],
+                    "timestamp": row["timestamp"],
+                    "user_prompt": row["user_prompt"],
+                    "final_response": row["final_response"],
+                },
+            ))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[:limit]]
 
 def save_pending_approval_db(
     action_id: str,
@@ -730,5 +1031,223 @@ def prune_expired_approvals() -> int:
     conn.commit()
     conn.close()
     return count
+
+
+# -------------------------------------------------------------
+# User Authentication, Onboarding, Telemetry & Database Backups
+# -------------------------------------------------------------
+
+def _hash_password(password: str, salt: Optional[str] = None) -> str:
+    import hashlib, secrets
+    salt_hex = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), 120_000)
+    return f"{salt_hex}${dk.hex()}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    import hmac
+    try:
+        salt_hex, _ = stored_hash.split("$", 1)
+        return hmac.compare_digest(_hash_password(password, salt_hex), stored_hash)
+    except Exception:
+        return False
+
+
+def create_user(email: str, password: str, display_name: str = "") -> Dict[str, Any]:
+    import uuid, secrets
+    clean_email = email.strip().lower()
+    user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    verification_code = secrets.token_hex(3).upper()  # 6-char hex code
+    pw_hash = _hash_password(password)
+
+    conn = sqlite3.connect(DB_FILE)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO users (id, email, password_hash, display_name, is_verified, verification_code, onboarded)
+            VALUES (?, ?, ?, ?, 0, ?, 0)
+            """,
+            (user_id, clean_email, pw_hash, display_name.strip(), verification_code),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        raise ValueError("An account with this email already exists.")
+    finally:
+        conn.close()
+
+    return {
+        "id": user_id,
+        "email": clean_email,
+        "display_name": display_name.strip(),
+        "is_verified": False,
+        "onboarded": False,
+        "verification_code": verification_code,
+    }
+
+
+def authenticate_user(email: str, password: str) -> Optional[Dict[str, Any]]:
+    clean_email = email.strip().lower()
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE email = ?", (clean_email,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row or not _verify_password(password, row["password_hash"]):
+        return None
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "display_name": row["display_name"] or "",
+        "is_verified": bool(row["is_verified"]),
+        "onboarded": bool(row["onboarded"]),
+    }
+
+
+def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return None
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "display_name": row["display_name"] or "",
+        "is_verified": bool(row["is_verified"]),
+        "onboarded": bool(row["onboarded"]),
+    }
+
+
+def verify_user_email(email: str, code: str) -> bool:
+    clean_email = email.strip().lower()
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE users SET is_verified = 1, verification_code = NULL WHERE email = ? AND verification_code = ?",
+        (clean_email, code.strip().upper()),
+    )
+    ok = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return ok
+
+
+def resend_verification_code(email: str) -> Optional[str]:
+    import secrets
+    clean_email = email.strip().lower()
+    new_code = secrets.token_hex(3).upper()
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE users SET verification_code = ? WHERE email = ? AND is_verified = 0",
+        (new_code, clean_email),
+    )
+    ok = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return new_code if ok else None
+
+
+def create_password_reset(email: str) -> Optional[str]:
+    import secrets
+    clean_email = email.strip().lower()
+    reset_code = secrets.token_hex(3).upper()
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET reset_code = ? WHERE email = ?", (reset_code, clean_email))
+    ok = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return reset_code if ok else None
+
+
+def reset_user_password(email: str, code: str, new_password: str) -> bool:
+    clean_email = email.strip().lower()
+    new_hash = _hash_password(new_password)
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE users SET password_hash = ?, reset_code = NULL WHERE email = ? AND reset_code = ?",
+        (new_hash, clean_email, code.strip().upper()),
+    )
+    ok = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return ok
+
+
+def complete_onboarding(user_id: str, display_name: Optional[str] = None) -> bool:
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    if display_name is not None:
+        cursor.execute(
+            "UPDATE users SET onboarded = 1, display_name = ? WHERE id = ?",
+            (display_name.strip(), user_id),
+        )
+    else:
+        cursor.execute("UPDATE users SET onboarded = 1 WHERE id = ?", (user_id,))
+    ok = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return ok
+
+
+def delete_user_account(user_id: str) -> bool:
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    ok = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return ok
+
+
+def record_app_event(event_name: str, user_id: Optional[str] = None, properties: Optional[Dict[str, Any]] = None) -> int:
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO app_events (event_name, user_id, properties) VALUES (?, ?, ?)",
+        (event_name[:100], user_id, json.dumps(properties or {})),
+    )
+    rec_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return rec_id
+
+
+def record_app_error(source: str, message: str, stack: Optional[str] = None, user_id: Optional[str] = None) -> int:
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO app_errors (source, message, stack, user_id) VALUES (?, ?, ?, ?)",
+        (source[:80], redact_sensitive_data(message)[:1000], redact_sensitive_data(stack or "")[:2000], user_id),
+    )
+    rec_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return rec_id
+
+
+def backup_database() -> str:
+    """Creates a consistent hot backup of synora.db under backend/database/backups/."""
+    from datetime import datetime
+    backups_dir = Path(DB_FILE).parent / "backups"
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest_path = backups_dir / f"synora-backup-{stamp}.db"
+    src_conn = sqlite3.connect(DB_FILE)
+    dst_conn = sqlite3.connect(str(dest_path))
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
+    return str(dest_path)
+
 
 init_db()

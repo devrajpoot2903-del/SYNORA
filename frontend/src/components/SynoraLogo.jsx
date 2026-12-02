@@ -1,80 +1,104 @@
-import React from 'react';
+import React from "react";
 
-export default function SynoraLogo({ size = 'md', showTagline = true, className = '' }) {
-  const isSm = size === 'sm';
-  const isLg = size === 'lg';
+export default function SynoraLogo({ size = "md", showTagline = true, className = "" }) {
+  const isSm = size === "sm";
+  const isLg = size === "lg";
 
-  const iconDim = isSm ? 28 : isLg ? 48 : 36;
+  const iconDim = isSm ? 28 : isLg ? 44 : 36;
 
   return (
     <div className={`flex items-center gap-3 select-none ${className}`}>
-      {/* Radiant Nexus Icon */}
       <div className="relative flex items-center justify-center shrink-0">
-        <div
-          className={`absolute inset-0 rounded-full bg-gradient-to-tr from-purple-600 via-blue-500 to-cyan-400 blur-md opacity-60 animate-pulse-subtle`}
-          style={{ width: iconDim, height: iconDim }}
-        />
         <svg
           width={iconDim}
           height={iconDim}
           viewBox="0 0 100 100"
-          className="relative z-10 drop-shadow-lg"
+          className="relative z-10"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
           <defs>
-            <linearGradient id="synoraGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#A855F7" />
-              <stop offset="50%" stopColor="#3B82F6" />
-              <stop offset="100%" stopColor="#06B6D4" />
+            <linearGradient id="synoraGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#F3C87B" />
+              <stop offset="55%" stopColor="#D4963A" />
+              <stop offset="100%" stopColor="#8C6228" />
             </linearGradient>
-            <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="40%" stopColor="#38BDF8" />
-              <stop offset="100%" stopColor="#6366F1" stopOpacity="0" />
-            </radialGradient>
           </defs>
 
           {/* Outer Ring */}
-          <circle cx="50" cy="50" r="44" stroke="url(#synoraGrad)" strokeWidth="2.5" strokeOpacity="0.75" />
+          <circle
+            cx="50"
+            cy="50"
+            r="44"
+            stroke="url(#synoraGoldGrad)"
+            strokeWidth="2.5"
+            strokeOpacity="0.85"
+          />
 
           {/* Connected Neural Links */}
-          <line x1="50" y1="26" x2="28" y2="68" stroke="url(#synoraGrad)" strokeWidth="2.5" strokeDasharray="3 3" />
-          <line x1="50" y1="26" x2="72" y2="68" stroke="url(#synoraGrad)" strokeWidth="2.5" strokeDasharray="3 3" />
-          <line x1="28" y1="68" x2="72" y2="68" stroke="url(#synoraGrad)" strokeWidth="2.5" strokeDasharray="3 3" />
+          <line
+            x1="50"
+            y1="26"
+            x2="28"
+            y2="68"
+            stroke="url(#synoraGoldGrad)"
+            strokeWidth="2"
+            strokeDasharray="3 3"
+            strokeOpacity="0.7"
+          />
+          <line
+            x1="50"
+            y1="26"
+            x2="72"
+            y2="68"
+            stroke="url(#synoraGoldGrad)"
+            strokeWidth="2"
+            strokeDasharray="3 3"
+            strokeOpacity="0.7"
+          />
+          <line
+            x1="28"
+            y1="68"
+            x2="72"
+            y2="68"
+            stroke="url(#synoraGoldGrad)"
+            strokeWidth="2"
+            strokeDasharray="3 3"
+            strokeOpacity="0.7"
+          />
 
-          {/* Model Node 1: Specialist (Violet) */}
-          <circle cx="50" cy="26" r="10" fill="#8B5CF6" />
-          <circle cx="50" cy="26" r="5" fill="#DDD6FE" />
+          {/* Model Nodes */}
+          <circle cx="50" cy="26" r="9" fill="#D4963A" />
+          <circle cx="50" cy="26" r="4" fill="#FAF5EE" />
 
-          {/* Model Node 2: Reviewer (Cyan) */}
-          <circle cx="28" cy="68" r="9" fill="#06B6D4" />
-          <circle cx="28" cy="68" r="4.5" fill="#CFFAFE" />
+          <circle cx="28" cy="68" r="8" fill="#B57B2C" />
+          <circle cx="28" cy="68" r="3.5" fill="#F4EDE4" />
 
-          {/* Model Node 3: Synthesizer (Blue) */}
-          <circle cx="72" cy="68" r="9" fill="#3B82F6" />
-          <circle cx="72" cy="68" r="4.5" fill="#DBEAFE" />
+          <circle cx="72" cy="68" r="8" fill="#B57B2C" />
+          <circle cx="72" cy="68" r="3.5" fill="#F4EDE4" />
 
-          {/* Central Synthesis Intelligence Core */}
-          <circle cx="50" cy="54" r="8" fill="url(#centerGlow)" className="animate-ping" style={{ transformOrigin: '50px 54px', animationDuration: '3s' }} />
-          <circle cx="50" cy="54" r="6" fill="#FFFFFF" />
+          {/* Central Synthesis Core */}
+          <circle cx="50" cy="54" r="5.5" fill="#FAF5EE" />
         </svg>
       </div>
 
-      {/* Brand Text */}
       <div className="flex flex-col">
-        <div className="flex items-center gap-1.5">
-          <span className={`font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-300 bg-clip-text text-transparent ${
-            isSm ? 'text-base' : isLg ? 'text-2xl tracking-wider' : 'text-lg tracking-wide'
-          }`}>
+        <div className="flex items-center gap-2">
+          <span
+            className={`font-bold tracking-tight text-[#F4EDE4] ${
+              isSm ? "text-base" : isLg ? "text-2xl tracking-wide" : "text-lg tracking-wide"
+            }`}
+          >
             SYNORA
           </span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30">
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-[#D4963A]/15 text-[#E5A94C] border border-[#D4963A]/30">
             AI
           </span>
         </div>
         {showTagline && (
-          <span className={`text-slate-400 font-medium ${isSm ? 'text-[10px]' : isLg ? 'text-xs' : 'text-[11px]'}`}>
+          <span
+            className={`text-[#857969] font-medium ${isSm ? "text-[10px]" : isLg ? "text-xs" : "text-[11px]"}`}
+          >
             Many Minds. One Intelligence.
           </span>
         )}

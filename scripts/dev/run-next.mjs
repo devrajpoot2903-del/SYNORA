@@ -3,7 +3,18 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import next from "next";
+let next;
+try {
+  ({ default: next } = await import("next"));
+} catch (err) {
+  if (err?.code === "ERR_MODULE_NOT_FOUND") {
+    console.error(
+      "\n❌ Cannot find package 'next'. Dependencies are not installed.\n👉 Run: npm install && npm --prefix frontend install\n"
+    );
+    process.exit(1);
+  }
+  throw err;
+}
 import { bootstrapEnv } from "../build/bootstrap-env.mjs";
 import { resolveRuntimePorts, withRuntimePortEnv } from "../build/runtime-env.mjs";
 import { createOmnirouteWsBridge } from "./v1-ws-bridge.mjs";

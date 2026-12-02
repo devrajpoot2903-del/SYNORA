@@ -1,20 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Terminal, 
-  Play, 
-  Square, 
-  Folder, 
-  GitBranch, 
-  Shield, 
-  Stethoscope, 
-  CheckCircle2, 
-  AlertTriangle, 
-  FileCode, 
-  Sparkles, 
-  Copy, 
-  RefreshCw, 
-  Layers, 
-  Cpu, 
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Terminal,
+  Play,
+  Square,
+  Folder,
+  GitBranch,
+  Shield,
+  Stethoscope,
+  CheckCircle2,
+  AlertTriangle,
+  FileCode,
+  Sparkles,
+  Copy,
+  RefreshCw,
+  Layers,
+  Cpu,
   FileText,
   CornerDownLeft,
   ChevronDown,
@@ -27,25 +27,25 @@ import {
   Zap,
   HelpCircle,
   Clock,
-  ArrowRight
-} from 'lucide-react';
-import { 
-  streamAgentTask, 
-  executeSlashCommand, 
-  fetchClawStatus, 
-  fetchClawDoctor, 
-  fetchClawDiff, 
+  ArrowRight,
+} from "lucide-react";
+import {
+  streamAgentTask,
+  executeSlashCommand,
+  fetchClawStatus,
+  fetchClawDoctor,
+  fetchClawDiff,
   setClawWorkspace,
   updateClawPermissions,
-  executeDirectTool
-} from '../services/api';
+  executeDirectTool,
+} from "../services/api";
 
 /**
  * Safely stringify any value to prevent React child rendering errors
  */
 function safeString(val) {
-  if (val === null || val === undefined) return '';
-  if (typeof val === 'string') return val;
+  if (val === null || val === undefined) return "";
+  if (typeof val === "string") return val;
   try {
     return JSON.stringify(val, null, 2);
   } catch (e) {
@@ -54,23 +54,23 @@ function safeString(val) {
 }
 
 export default function ClawStudio({ health, settings }) {
-  const [workspacePath, setWorkspacePath] = useState('.');
+  const [workspacePath, setWorkspacePath] = useState(".");
   const [workspaceInfo, setWorkspaceInfo] = useState(null);
-  const [gitStatus, setGitStatus] = useState('');
+  const [gitStatus, setGitStatus] = useState("");
   const [memoryFiles, setMemoryFiles] = useState([]);
-  const [permissionMode, setPermissionMode] = useState('autonomous');
-  const [selectedModel, setSelectedModel] = useState('auto');
+  const [permissionMode, setPermissionMode] = useState("autonomous");
+  const [selectedModel, setSelectedModel] = useState("ddgw/claude-haiku-4-5");
 
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState("");
   const [isExecuting, setIsExecuting] = useState(false);
   const [streamEvents, setStreamEvents] = useState([]);
-  const [activeTab, setActiveTab] = useState('stream'); // 'stream' | 'diff' | 'memory' | 'direct'
-  
-  const [gitDiff, setGitDiff] = useState('');
+  const [activeTab, setActiveTab] = useState("stream"); // 'stream' | 'diff' | 'memory' | 'direct'
+
+  const [gitDiff, setGitDiff] = useState("");
   const [diffLoading, setDiffLoading] = useState(false);
 
-  const [directCommand, setDirectCommand] = useState('');
-  const [directOutput, setDirectOutput] = useState('');
+  const [directCommand, setDirectCommand] = useState("");
+  const [directOutput, setDirectOutput] = useState("");
   const [directLoading, setDirectLoading] = useState(false);
 
   const [doctorReport, setDoctorReport] = useState(null);
@@ -86,13 +86,13 @@ export default function ClawStudio({ health, settings }) {
       const data = await fetchClawStatus();
       if (data) {
         setWorkspaceInfo(data);
-        setWorkspacePath(data.workspace_root || '.');
-        setGitStatus(safeString(data.git_status || 'Clean'));
+        setWorkspacePath(data.workspace_root || ".");
+        setGitStatus(safeString(data.git_status || "Clean"));
         setMemoryFiles(Array.isArray(data.memory_files) ? data.memory_files : []);
-        setPermissionMode(data.permission_mode || 'autonomous');
+        setPermissionMode(data.permission_mode || "autonomous");
       }
     } catch (err) {
-      console.warn('Could not load workspace status:', err);
+      console.warn("Could not load workspace status:", err);
     }
   };
 
@@ -110,7 +110,7 @@ export default function ClawStudio({ health, settings }) {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({
         top: scrollContainerRef.current.scrollHeight,
-        behavior: 'smooth'
+        behavior: "smooth",
       });
     }
   }, [streamEvents]);
@@ -130,7 +130,7 @@ export default function ClawStudio({ health, settings }) {
       await updateClawPermissions(newMode);
       setPermissionMode(newMode);
     } catch (err) {
-      console.error('Failed to change permission mode:', err);
+      console.error("Failed to change permission mode:", err);
     }
   };
 
@@ -138,19 +138,19 @@ export default function ClawStudio({ health, settings }) {
     setDoctorLoading(true);
     try {
       const res = await fetchClawDoctor();
-      const outputText = safeString(res?.output || 'Doctor preflight finished.');
+      const outputText = safeString(res?.output || "Doctor preflight finished.");
       setDoctorReport(outputText);
-      setActiveTab('stream');
-      setStreamEvents(prev => [
+      setActiveTab("stream");
+      setStreamEvents((prev) => [
         ...prev,
         {
           id: Date.now(),
-          type: 'tool_result',
-          tool: '/doctor',
+          type: "tool_result",
+          tool: "/doctor",
           output: outputText,
           success: Boolean(res?.success),
-          duration_ms: 120
-        }
+          duration_ms: 120,
+        },
       ]);
     } catch (err) {
       alert(`Doctor preflight failed: ${err.message}`);
@@ -161,10 +161,14 @@ export default function ClawStudio({ health, settings }) {
 
   const handleLoadDiff = async () => {
     setDiffLoading(true);
-    setActiveTab('diff');
+    setActiveTab("diff");
     try {
       const res = await fetchClawDiff();
-      setGitDiff(safeString(res?.output || res?.error || 'No uncommitted diffs found. Working tree is clean.'));
+      setGitDiff(
+        safeString(
+          res?.output || res?.error || "No uncommitted diffs found. Working tree is clean."
+        )
+      );
     } catch (err) {
       setGitDiff(`Error fetching diff: ${err.message}`);
     } finally {
@@ -175,33 +179,30 @@ export default function ClawStudio({ health, settings }) {
   // Internal executor for slash commands
   const runSlashCommandInternal = async (cmd) => {
     setIsExecuting(true);
-    setStreamEvents(prev => [
-      ...prev,
-      { id: Date.now(), type: 'user_command', content: cmd }
-    ]);
+    setStreamEvents((prev) => [...prev, { id: Date.now(), type: "user_command", content: cmd }]);
 
     try {
       const res = await executeSlashCommand({ command: cmd, workspaceRoot: workspacePath });
-      setStreamEvents(prev => [
+      setStreamEvents((prev) => [
         ...prev,
         {
           id: Date.now() + 1,
-          type: 'tool_result',
+          type: "tool_result",
           tool: cmd,
-          output: safeString(res?.output || 'Done.'),
+          output: safeString(res?.output || "Done."),
           success: Boolean(res?.success),
-          duration_ms: 80
-        }
+          duration_ms: 80,
+        },
       ]);
       await loadWorkspaceStatus();
     } catch (err) {
-      setStreamEvents(prev => [
+      setStreamEvents((prev) => [
         ...prev,
         {
           id: Date.now() + 1,
-          type: 'error',
-          output: `Command failed: ${err?.message || safeString(err)}`
-        }
+          type: "error",
+          output: `Command failed: ${err?.message || safeString(err)}`,
+        },
       ]);
     } finally {
       setIsExecuting(false);
@@ -217,19 +218,16 @@ export default function ClawStudio({ health, settings }) {
     const textToRun = (taskText || prompt).trim();
     if (!textToRun || isExecuting) return;
 
-    setPrompt('');
+    setPrompt("");
 
     // If starts with /, dispatch slash command cleanly
-    if (textToRun.startsWith('/')) {
+    if (textToRun.startsWith("/")) {
       await runSlashCommandInternal(textToRun);
       return;
     }
 
     setIsExecuting(true);
-    setStreamEvents(prev => [
-      ...prev,
-      { id: Date.now(), type: 'user_task', content: textToRun }
-    ]);
+    setStreamEvents((prev) => [...prev, { id: Date.now(), type: "user_task", content: textToRun }]);
 
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
@@ -237,72 +235,78 @@ export default function ClawStudio({ health, settings }) {
     try {
       await streamAgentTask({
         task: textToRun,
-        modelId: selectedModel || 'auto',
+        modelId: selectedModel || "auto",
         workspaceRoot: workspacePath,
         signal: abortController.signal,
         onStart: (d) => {
-          setStreamEvents(prev => [
+          setStreamEvents((prev) => [
             ...prev,
-            { id: Date.now(), type: 'start', model: safeString(d?.model || selectedModel || 'auto') }
+            {
+              id: Date.now(),
+              type: "start",
+              model: safeString(d?.model || selectedModel || "auto"),
+            },
           ]);
         },
         onThought: (d) => {
-          setStreamEvents(prev => [
+          setStreamEvents((prev) => [
             ...prev,
-            { id: Date.now(), type: 'thought', content: safeString(d?.content) }
+            { id: Date.now(), type: "thought", content: safeString(d?.content) },
           ]);
         },
         onToolStart: (d) => {
-          setStreamEvents(prev => [
+          setStreamEvents((prev) => [
             ...prev,
-            { id: Date.now(), type: 'tool_start', tool: safeString(d?.tool), arguments: d?.arguments }
+            {
+              id: Date.now(),
+              type: "tool_start",
+              tool: safeString(d?.tool),
+              arguments: d?.arguments,
+            },
           ]);
         },
         onToolResult: (d) => {
-          setStreamEvents(prev => [
+          setStreamEvents((prev) => [
             ...prev,
             {
               id: Date.now(),
-              type: 'tool_result',
+              type: "tool_result",
               tool: safeString(d?.tool),
               output: safeString(d?.output),
               success: Boolean(d?.success),
-              duration_ms: typeof d?.duration_ms === 'number' ? d.duration_ms : 0
-            }
+              duration_ms: typeof d?.duration_ms === "number" ? d.duration_ms : 0,
+            },
           ]);
         },
         onComplete: (d) => {
-          setStreamEvents(prev => [
+          setStreamEvents((prev) => [
             ...prev,
             {
               id: Date.now(),
-              type: 'complete',
+              type: "complete",
               final_response: safeString(d?.final_response),
-              total_time_ms: typeof d?.total_time_ms === 'number' ? d.total_time_ms : 0
-            }
+              total_time_ms: typeof d?.total_time_ms === "number" ? d.total_time_ms : 0,
+            },
           ]);
           setIsExecuting(false);
           loadWorkspaceStatus();
         },
         onError: (d) => {
           const errMsg = d?.message ? safeString(d.message) : safeString(d);
-          setStreamEvents(prev => [
-            ...prev,
-            { id: Date.now(), type: 'error', output: errMsg }
-          ]);
+          setStreamEvents((prev) => [...prev, { id: Date.now(), type: "error", output: errMsg }]);
           setIsExecuting(false);
-        }
+        },
       });
     } catch (err) {
-      if (err.name === 'AbortError') {
-        setStreamEvents(prev => [
+      if (err.name === "AbortError") {
+        setStreamEvents((prev) => [
           ...prev,
-          { id: Date.now(), type: 'error', output: 'Task execution stopped by user.' }
+          { id: Date.now(), type: "error", output: "Task execution stopped by user." },
         ]);
       } else {
-        setStreamEvents(prev => [
+        setStreamEvents((prev) => [
           ...prev,
-          { id: Date.now(), type: 'error', output: err?.message || safeString(err) }
+          { id: Date.now(), type: "error", output: err?.message || safeString(err) },
         ]);
       }
       setIsExecuting(false);
@@ -322,8 +326,8 @@ export default function ClawStudio({ health, settings }) {
     if (!directCommand.trim() || directLoading) return;
     setDirectLoading(true);
     try {
-      const res = await executeDirectTool('bash', { command: directCommand.trim() });
-      setDirectOutput(safeString(res?.output || res?.error || 'Command executed cleanly.'));
+      const res = await executeDirectTool("bash", { command: directCommand.trim() });
+      setDirectOutput(safeString(res?.output || res?.error || "Command executed cleanly."));
     } catch (err) {
       setDirectOutput(`Execution failed: ${err.message}`);
     } finally {
@@ -341,69 +345,83 @@ export default function ClawStudio({ health, settings }) {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const gitBranchDisplay = String(gitStatus || '').split('\n')[0] || 'Clean';
+  const gitBranchDisplay = String(gitStatus || "").split("\n")[0] || "Clean";
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#07090E] text-slate-100 overflow-hidden relative">
+    <div className="relative flex-1 flex flex-col h-full bg-[#070605] text-[#F4EDE4] overflow-hidden">
+      {/* Cosmic Background Artwork Layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat opacity-40"
+        style={{ backgroundImage: "url('/chat-bg.jpg')" }}
+      />
+      {/* Balanced Obsidian Vignette for Readability */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 48%, rgba(7, 6, 5, 0.42) 0%, rgba(7, 6, 5, 0.80) 70%, rgba(7, 6, 5, 0.95) 100%)",
+        }}
+      />
+
       {/* 1. WORKSPACE & ENVIRONMENT TOP BAR */}
-      <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-lg">
+      <div className="relative z-10 px-4 py-2.5 bg-[#0C0907]/90 backdrop-blur-md border-b border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
         {/* Workspace Path Input */}
-        <div className="flex items-center gap-2 flex-1 min-w-[280px]">
-          <Folder className="w-4 h-4 text-purple-400 shrink-0" />
-          <span className="text-slate-400 font-medium shrink-0">Workspace:</span>
+        <div className="flex items-center gap-2 flex-1 min-w-[260px]">
+          <Folder className="w-4 h-4 text-[#D4963A] shrink-0" />
           <input
             type="text"
             value={workspacePath}
             onChange={(e) => setWorkspacePath(e.target.value)}
-            className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-slate-200 font-mono text-xs focus:outline-none focus:border-purple-500 transition-colors"
+            className="flex-1 bg-[#14100C] border border-white/10 rounded-lg px-2.5 py-1 text-[#F4EDE4] font-mono text-xs focus:outline-none focus:border-[#D4963A] transition-colors"
             placeholder="/path/to/project"
+            aria-label="Workspace path"
           />
           <button
             onClick={handleSetWorkspace}
-            className="px-2.5 py-1 bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/40 rounded-lg font-medium transition-colors"
+            className="px-3 py-1 bg-[#1C1610] hover:bg-[#2A2118] text-[#F3C87B] border border-[#D4963A]/35 rounded-lg font-medium transition-colors"
           >
             Set
           </button>
         </div>
 
-        {/* Status badges */}
+        {/* Status & Controls */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Git Branch Badge */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-800/70 border border-slate-700/60 rounded-md font-mono text-[11px] text-slate-300">
-            <GitBranch className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#14100C] border border-white/10 rounded-lg font-mono text-[11px] text-[#BFB3A2]">
+            <GitBranch className="w-3.5 h-3.5 text-[#D4963A]" />
             <span className="truncate max-w-[140px]">{gitBranchDisplay}</span>
           </div>
 
-          {/* Security Mode Selector */}
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex items-center gap-1 bg-[#14100C] border border-white/10 rounded-lg p-0.5">
             <button
-              onClick={() => handleModeChange('autonomous')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
-                permissionMode === 'autonomous'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+              onClick={() => handleModeChange("autonomous")}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                permissionMode === "autonomous"
+                  ? "bg-[#5FA876]/20 text-[#90CFA3] border border-[#5FA876]/40"
+                  : "text-[#857969] hover:text-[#F4EDE4]"
               }`}
               title="Auto-approve non-destructive tools"
             >
               Autonomous
             </button>
             <button
-              onClick={() => handleModeChange('ask')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
-                permissionMode === 'ask'
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+              onClick={() => handleModeChange("ask")}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                permissionMode === "ask"
+                  ? "bg-[#D4963A]/20 text-[#F3C87B] border border-[#D4963A]/45"
+                  : "text-[#857969] hover:text-[#F4EDE4]"
               }`}
               title="Ask confirmation before executing writes or shell commands"
             >
               Ask
             </button>
             <button
-              onClick={() => handleModeChange('read_only')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
-                permissionMode === 'read_only'
-                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+              onClick={() => handleModeChange("read_only")}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                permissionMode === "read_only"
+                  ? "bg-[#C95B5B]/20 text-[#E58A8A] border border-[#C95B5B]/40"
+                  : "text-[#857969] hover:text-[#F4EDE4]"
               }`}
               title="Reject all write and bash execution operations"
             >
@@ -411,194 +429,223 @@ export default function ClawStudio({ health, settings }) {
             </button>
           </div>
 
-          {/* Model Selector */}
-          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1">
-            <Cpu className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+          <div className="flex items-center gap-1.5 bg-[#14100C] border border-white/10 rounded-lg px-2 py-1">
+            <Cpu className="w-3.5 h-3.5 text-[#D4963A] shrink-0" />
             <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="bg-transparent text-[11px] font-mono text-slate-200 outline-none cursor-pointer max-w-[170px]"
-              title="Select Claw Code Reasoning & Coding Model"
+              className="bg-transparent text-[11px] font-mono text-[#F4EDE4] outline-none cursor-pointer max-w-[190px]"
+              title="Select Model"
             >
-              <option value="auto" className="bg-slate-900 text-purple-300">⚡ Auto (Best Model)</option>
-              <optgroup label="OmniRoute Cloud Flagships" className="bg-slate-900 text-cyan-300 font-semibold">
-                <option value="claude-3-7-sonnet" className="bg-slate-900 text-slate-200">Claude 3.7 Sonnet (Hybrid)</option>
-                <option value="claude-3-5-sonnet" className="bg-slate-900 text-slate-200">Claude 3.5 Sonnet (Refactor)</option>
-                <option value="gpt-4o" className="bg-slate-900 text-slate-200">GPT-4o (OpenAI)</option>
-                <option value="deepseek-reasoner" className="bg-slate-900 text-slate-200">DeepSeek R1 (Reasoner)</option>
-                <option value="deepseek-chat" className="bg-slate-900 text-slate-200">DeepSeek V3 (Coding)</option>
-                <option value="gemini-2.0-flash" className="bg-slate-900 text-slate-200">Gemini 2.0 Flash (Fast)</option>
-                <option value="qwen-2.5-coder-32b" className="bg-slate-900 text-slate-200">Qwen 2.5 Coder 32B</option>
+              <optgroup
+                label="OmniRoute Free (Verified)"
+                className="bg-[#14100C] text-[#D4963A] font-semibold"
+              >
+                <option value="ddgw/claude-haiku-4-5" className="bg-[#14100C] text-[#F4EDE4]">
+                  Claude 4.5 Haiku
+                </option>
+                <option value="ddgw/gpt-5.4-mini" className="bg-[#14100C] text-[#F4EDE4]">
+                  GPT-5.4 Mini
+                </option>
+                <option value="ddgw/gpt-5.6-luna" className="bg-[#14100C] text-[#F4EDE4]">
+                  GPT-5.6 Luna
+                </option>
+                <option value="ddgw/mistral-small-2603" className="bg-[#14100C] text-[#F4EDE4]">
+                  Mistral Small 4
+                </option>
+                <option value="ddgw/tinfoil/gpt-oss-120b" className="bg-[#14100C] text-[#F4EDE4]">
+                  GPT-OSS 120B
+                </option>
+                <option value="ddgw/tinfoil/gemma4-31b" className="bg-[#14100C] text-[#F4EDE4]">
+                  Gemma 4 31B
+                </option>
               </optgroup>
-              <optgroup label="Local Ollama Models" className="bg-slate-900 text-emerald-300 font-semibold">
-                <option value="qwen2.5-coder:7b" className="bg-slate-900 text-slate-200">Qwen 2.5 Coder 7B (Local)</option>
-                <option value="deepseek-r1:7b" className="bg-slate-900 text-slate-200">DeepSeek R1 7B (Local)</option>
-                <option value="llama3.1:8b" className="bg-slate-900 text-slate-200">Llama 3.1 8B (Local)</option>
+              <optgroup
+                label="Apinex Cloud (Needs $7 Top-Up)"
+                className="bg-[#14100C] text-[#D4963A] font-semibold"
+              >
+                <option value="free/glm-5.3" className="bg-[#14100C] text-[#F4EDE4]">
+                  GLM 5.3
+                </option>
+                <option value="free/glm-5.3-flash" className="bg-[#14100C] text-[#F4EDE4]">
+                  GLM-5.3 Flash
+                </option>
+                <option value="free/deepseek-v4.1-flash" className="bg-[#14100C] text-[#F4EDE4]">
+                  DeepSeek V4.1 Flash 1017
+                </option>
+                <option value="free/deepseek-v4-flash-0731" className="bg-[#14100C] text-[#F4EDE4]">
+                  DeepSeek V4 Flash
+                </option>
+                <option value="free/deepseek-v4-pro-0813" className="bg-[#14100C] text-[#F4EDE4]">
+                  DeepSeek V4 Pro
+                </option>
+              </optgroup>
+              <optgroup label="Local Ollama" className="bg-[#14100C] text-[#90CFA3] font-semibold">
+                <option value="qwen2.5-coder:7b" className="bg-[#14100C] text-[#F4EDE4]">
+                  Qwen 2.5 Coder 7B
+                </option>
+                <option value="deepseek-r1:7b" className="bg-[#14100C] text-[#F4EDE4]">
+                  DeepSeek R1 7B
+                </option>
+                <option value="llama3.1:8b" className="bg-[#14100C] text-[#F4EDE4]">
+                  Llama 3.1 8B
+                </option>
               </optgroup>
             </select>
           </div>
 
-          {/* Doctor Preflight Button */}
           <button
             onClick={handleRunDoctor}
             disabled={doctorLoading}
-            className="flex items-center gap-1 px-2.5 py-1 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 rounded-lg font-medium transition-colors shadow-sm"
-            title="Run preflight diagnostic health check"
+            className="flex items-center gap-1.5 px-2.5 py-1 bg-[#14100C] hover:bg-[#1C1610] text-[#F3C87B] border border-[#D4963A]/35 rounded-lg font-medium transition-colors"
+            title="Run preflight diagnostic check"
           >
-            <Stethoscope className={`w-3.5 h-3.5 ${doctorLoading ? 'animate-spin' : ''}`} />
+            <Stethoscope className={`w-3.5 h-3.5 ${doctorLoading ? "animate-spin" : ""}`} />
             <span>Doctor</span>
           </button>
         </div>
       </div>
 
-      {/* 2. SLASH COMMAND QUICK ACTION BAR & TAB SELECTORS */}
-      <div className="px-4 py-2 bg-slate-900/40 border-b border-slate-800/60 flex items-center justify-between gap-2 overflow-x-auto text-xs shrink-0">
+      {/* 2. SLASH COMMANDS & VIEW TABS */}
+      <div className="relative z-10 px-4 py-2 bg-[#0C0907]/75 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-2 overflow-x-auto text-xs shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[11px] text-slate-500 font-mono">Quick Actions:</span>
-          {[
-            { label: '🩺 /doctor', cmd: '/doctor' },
-            { label: '🔍 /review', cmd: '/review' },
-            { label: '📝 /diff', cmd: '/diff' },
-            { label: '💾 /commit', cmd: '/commit' },
-            { label: '⚙️ /init', cmd: '/init' },
-            { label: '🛠️ /tools', cmd: '/tools' },
-            { label: '⚡ /compact', cmd: '/compact' },
-            { label: '❓ /help', cmd: '/help' },
-          ].map((item) => (
+          {["/doctor", "/review", "/diff", "/commit", "/init", "/tools", "/help"].map((cmd) => (
             <button
-              key={item.cmd}
-              onClick={() => handleRunSlash(item.cmd)}
+              key={cmd}
+              onClick={() => handleRunSlash(cmd)}
               disabled={isExecuting}
-              className="px-2 py-0.5 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 rounded font-mono text-[11px] transition-colors whitespace-nowrap active:scale-95 disabled:opacity-50"
+              className="px-2.5 py-1 bg-[#14100C] hover:bg-[#1C1610] text-[#BFB3A2] hover:text-[#F3C87B] border border-white/10 hover:border-[#D4963A]/35 rounded-md font-mono text-[11px] transition-colors whitespace-nowrap disabled:opacity-50"
             >
-              {item.label}
+              {cmd}
             </button>
           ))}
         </div>
 
-        {/* Tab switchers */}
         <div className="flex items-center gap-1 shrink-0">
           <button
-            onClick={() => setActiveTab('stream')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              activeTab === 'stream'
-                ? 'bg-purple-600/30 text-purple-200 border border-purple-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+            onClick={() => setActiveTab("stream")}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+              activeTab === "stream"
+                ? "bg-[#D4963A] text-[#070605] font-semibold"
+                : "text-[#BFB3A2] hover:text-[#F4EDE4]"
             }`}
           >
-            Live Stream {streamEvents.length > 0 && `(${streamEvents.length})`}
+            Stream {streamEvents.length > 0 && `(${streamEvents.length})`}
           </button>
           <button
             onClick={handleLoadDiff}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              activeTab === 'diff'
-                ? 'bg-purple-600/30 text-purple-200 border border-purple-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+              activeTab === "diff"
+                ? "bg-[#D4963A] text-[#070605] font-semibold"
+                : "text-[#BFB3A2] hover:text-[#F4EDE4]"
             }`}
           >
             Git Diff
           </button>
           <button
-            onClick={() => setActiveTab('memory')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              activeTab === 'memory'
-                ? 'bg-purple-600/30 text-purple-200 border border-purple-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+            onClick={() => setActiveTab("memory")}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+              activeTab === "memory"
+                ? "bg-[#D4963A] text-[#070605] font-semibold"
+                : "text-[#BFB3A2] hover:text-[#F4EDE4]"
             }`}
           >
-            Project Guidelines ({memoryFiles.length})
+            Guidelines ({memoryFiles.length})
           </button>
           <button
-            onClick={() => setActiveTab('direct')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              activeTab === 'direct'
-                ? 'bg-purple-600/30 text-purple-200 border border-purple-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+            onClick={() => setActiveTab("direct")}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+              activeTab === "direct"
+                ? "bg-[#D4963A] text-[#070605] font-semibold"
+                : "text-[#BFB3A2] hover:text-[#F4EDE4]"
             }`}
           >
-            Terminal Runner
+            Terminal
           </button>
         </div>
       </div>
 
       {/* 3. MAIN WORKSPACE VIEWPORT */}
-      <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
+      <div
+        ref={scrollContainerRef}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4"
+      >
         {/* TAB 1: EXECUTION STREAM */}
-        {activeTab === 'stream' && (
-          <div className="max-w-4xl mx-auto space-y-3">
-            {/* Stream Header Action Bar */}
+        {activeTab === "stream" && (
+          <div className="max-w-3xl mx-auto space-y-3">
             {streamEvents.length > 0 && (
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-xs text-slate-400">
+              <div className="flex items-center justify-between pb-2 border-b border-white/10 text-xs text-[#BFB3A2]">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-300">Active Execution Trace</span>
+                  <span className="font-semibold text-[#F4EDE4]">Execution Trace</span>
                   {isExecuting && (
-                    <span className="flex items-center gap-1.5 text-cyan-400">
-                      <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+                    <span className="flex items-center gap-1.5 text-[#E5A94C]">
+                      <span className="w-2 h-2 rounded-full bg-[#D4963A]" />
                       Running...
                     </span>
                   )}
                 </div>
                 <button
                   onClick={handleClearStream}
-                  className="flex items-center gap-1 px-2 py-1 text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 rounded transition-colors"
+                  className="flex items-center gap-1 px-2 py-1 text-[#857969] hover:text-[#C95B5B] hover:bg-[#C95B5B]/10 rounded transition-colors"
                   title="Clear feed"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Clear Feed</span>
+                  <span>Clear</span>
                 </button>
               </div>
             )}
 
             {streamEvents.length === 0 ? (
-              /* EMPTY STATE HERO */
-              <div className="py-8 space-y-8 animate-fade-in">
-                <div className="text-center space-y-3">
-                  <div className="inline-flex p-3 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-400 mb-1">
-                    <Terminal className="w-8 h-8 text-cyan-400" />
+              /* CLEAN EMPTY STATE */
+              <div className="py-10 space-y-8 animate-fade-in">
+                <div className="text-center space-y-2.5">
+                  <div className="inline-flex p-3 rounded-2xl bg-[#14100C]/85 border border-[#D4963A]/35 text-[#D4963A] mb-1">
+                    <Terminal className="w-7 h-7" />
                   </div>
-                  <h3 className="text-2xl font-bold text-white tracking-tight">
+                  <h3 className="text-2xl font-bold text-[#F4EDE4] tracking-tight">
                     Claw Code Studio
                   </h3>
-                  <p className="text-slate-400 text-xs md:text-sm max-w-lg mx-auto leading-relaxed">
-                    Autonomous software engineering harness powered by SYNORA multi-model intelligence. Performs surgical code edits, git operations, and terminal tasks with full verification.
+                  <p className="text-[#BFB3A2] text-sm max-w-md mx-auto leading-relaxed">
+                    Autonomous coding agent for file edits, git workflows, and terminal
+                    verification.
                   </p>
                 </div>
 
-                {/* 4 Quick Start Action Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-w-2xl mx-auto">
+                {/* 4 Clean Action Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-2xl mx-auto">
                   <button
                     onClick={handleRunDoctor}
-                    className="p-4 rounded-xl bg-slate-900/60 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 text-left transition-all group flex flex-col justify-between space-y-2 shadow-sm"
+                    className="p-4 rounded-xl bg-[#14100C]/80 backdrop-blur-md hover:bg-[#1C1610]/90 border border-white/10 hover:border-[#D4963A]/45 text-left transition-all group flex flex-col justify-between space-y-2"
                   >
                     <div>
-                      <div className="flex items-center gap-2 font-semibold text-cyan-400 text-xs">
-                        <Stethoscope className="w-4 h-4" />
-                        <span>1. Run Diagnostic Doctor</span>
+                      <div className="flex items-center gap-2 font-semibold text-[#F4EDE4] group-hover:text-[#F3C87B] text-xs transition-colors">
+                        <Stethoscope className="w-4 h-4 text-[#D4963A]" />
+                        <span>Run Diagnostics</span>
                       </div>
-                      <p className="text-slate-400 text-[11px] mt-1 leading-relaxed">
-                        Verify Ollama connectivity, model readiness, git repository health, and permissions.
+                      <p className="text-[#BFB3A2] text-xs mt-1 leading-relaxed">
+                        Verify OmniRoute, Ollama, git status, and workspace dependencies.
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-cyan-400 font-medium group-hover:translate-x-1 transition-transform">
+                    <div className="flex items-center gap-1 text-[11px] text-[#D4963A] font-medium group-hover:translate-x-1 transition-transform">
                       <span>Execute /doctor</span>
                       <ArrowRight className="w-3 h-3" />
                     </div>
                   </button>
 
                   <button
-                    onClick={() => handleRunSlash('/review')}
-                    className="p-4 rounded-xl bg-slate-900/60 hover:bg-slate-900 border border-slate-800 hover:border-purple-500/40 text-left transition-all group flex flex-col justify-between space-y-2 shadow-sm"
+                    onClick={() => handleRunSlash("/review")}
+                    className="p-4 rounded-xl bg-[#14100C]/80 backdrop-blur-md hover:bg-[#1C1610]/90 border border-white/10 hover:border-[#D4963A]/45 text-left transition-all group flex flex-col justify-between space-y-2"
                   >
                     <div>
-                      <div className="flex items-center gap-2 font-semibold text-purple-400 text-xs">
-                        <Sparkles className="w-4 h-4" />
-                        <span>2. Autonomous Code Review</span>
+                      <div className="flex items-center gap-2 font-semibold text-[#F4EDE4] group-hover:text-[#F3C87B] text-xs transition-colors">
+                        <Sparkles className="w-4 h-4 text-[#D4963A]" />
+                        <span>Code Review</span>
                       </div>
-                      <p className="text-slate-400 text-[11px] mt-1 leading-relaxed">
-                        Perform a surgical security and logic review of uncommitted git diffs across the project.
+                      <p className="text-[#BFB3A2] text-xs mt-1 leading-relaxed">
+                        Audit uncommitted changes for logic bugs and security issues.
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-purple-400 font-medium group-hover:translate-x-1 transition-transform">
+                    <div className="flex items-center gap-1 text-[11px] text-[#D4963A] font-medium group-hover:translate-x-1 transition-transform">
                       <span>Execute /review</span>
                       <ArrowRight className="w-3 h-3" />
                     </div>
@@ -606,65 +653,59 @@ export default function ClawStudio({ health, settings }) {
 
                   <button
                     onClick={handleLoadDiff}
-                    className="p-4 rounded-xl bg-slate-900/60 hover:bg-slate-900 border border-slate-800 hover:border-indigo-500/40 text-left transition-all group flex flex-col justify-between space-y-2 shadow-sm"
+                    className="p-4 rounded-xl bg-[#14100C]/80 backdrop-blur-md hover:bg-[#1C1610]/90 border border-white/10 hover:border-[#D4963A]/45 text-left transition-all group flex flex-col justify-between space-y-2"
                   >
                     <div>
-                      <div className="flex items-center gap-2 font-semibold text-indigo-400 text-xs">
-                        <GitBranch className="w-4 h-4" />
-                        <span>3. Inspect Git Diff</span>
+                      <div className="flex items-center gap-2 font-semibold text-[#F4EDE4] group-hover:text-[#F3C87B] text-xs transition-colors">
+                        <GitBranch className="w-4 h-4 text-[#D4963A]" />
+                        <span>Inspect Git Diff</span>
                       </div>
-                      <p className="text-slate-400 text-[11px] mt-1 leading-relaxed">
-                        View modified files and syntax changes in real-time before generating semantic commits.
+                      <p className="text-[#BFB3A2] text-xs mt-1 leading-relaxed">
+                        View modified files and line-by-line changes before committing.
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-indigo-400 font-medium group-hover:translate-x-1 transition-transform">
+                    <div className="flex items-center gap-1 text-[11px] text-[#D4963A] font-medium group-hover:translate-x-1 transition-transform">
                       <span>View Diff</span>
                       <ArrowRight className="w-3 h-3" />
                     </div>
                   </button>
 
                   <button
-                    onClick={() => handleRunSlash('/tools')}
-                    className="p-4 rounded-xl bg-slate-900/60 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 text-left transition-all group flex flex-col justify-between space-y-2 shadow-sm"
+                    onClick={() => handleRunSlash("/tools")}
+                    className="p-4 rounded-xl bg-[#14100C]/80 backdrop-blur-md hover:bg-[#1C1610]/90 border border-white/10 hover:border-[#D4963A]/45 text-left transition-all group flex flex-col justify-between space-y-2"
                   >
                     <div>
-                      <div className="flex items-center gap-2 font-semibold text-emerald-400 text-xs">
-                        <FileCode className="w-4 h-4" />
-                        <span>4. Explore 12+ Tools</span>
+                      <div className="flex items-center gap-2 font-semibold text-[#F4EDE4] group-hover:text-[#F3C87B] text-xs transition-colors">
+                        <FileCode className="w-4 h-4 text-[#D4963A]" />
+                        <span>Available Tools</span>
                       </div>
-                      <p className="text-slate-400 text-[11px] mt-1 leading-relaxed">
-                        Inspect registered native tools for bash, filesystem editing, grep search, and git operations.
+                      <p className="text-[#BFB3A2] text-xs mt-1 leading-relaxed">
+                        Inspect native tools for shell, file editing, search, and git.
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-emerald-400 font-medium group-hover:translate-x-1 transition-transform">
+                    <div className="flex items-center gap-1 text-[11px] text-[#D4963A] font-medium group-hover:translate-x-1 transition-transform">
                       <span>List Tools</span>
                       <ArrowRight className="w-3 h-3" />
                     </div>
                   </button>
                 </div>
 
-                {/* Example Prompts */}
-                <div className="max-w-2xl mx-auto pt-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-purple-400" />
-                    <span>Try a Task</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      'Audit repository git status and modified files',
-                      'Search for all TODO items across the backend codebase',
-                      'Check project memory files and guidelines',
-                      'Run test suite and verify system health'
-                    ].map((example, i) => (
-                      <button
-                        key={i}
-                        onClick={() => handleExecuteTask(example)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/50 text-xs transition-colors"
-                      >
-                        {example}
-                      </button>
-                    ))}
-                  </div>
+                {/* Quick Task Chips */}
+                <div className="max-w-2xl mx-auto flex flex-wrap justify-center gap-2">
+                  {[
+                    "Audit repository git status",
+                    "Search for TODO items in backend",
+                    "Check project guidelines",
+                    "Run backend test suite",
+                  ].map((example, i) => (
+                    <button
+                      key={i}
+                      onClick={() => handleExecuteTask(example)}
+                      className="px-3 py-1.5 rounded-lg bg-[#14100C]/80 backdrop-blur-md border border-white/10 text-[#BFB3A2] hover:text-[#F3C87B] hover:border-[#D4963A]/40 text-xs transition-colors"
+                    >
+                      {example}
+                    </button>
+                  ))}
                 </div>
               </div>
             ) : (
@@ -674,142 +715,153 @@ export default function ClawStudio({ health, settings }) {
                 const outputText = safeString(ev.output);
 
                 return (
-                  <div key={ev.id} className="animate-fadeIn space-y-2">
-                    {/* User Task */}
-                    {ev.type === 'user_task' && (
+                  <div key={ev.id} className="animate-fade-in space-y-2">
+                    {ev.type === "user_task" && (
                       <div className="flex justify-end mb-2">
-                        <div className="max-w-[80%] rounded-2xl rounded-tr-sm bg-gradient-to-r from-purple-600/40 via-indigo-600/40 to-cyan-600/40 border border-purple-500/40 p-3.5 text-sm text-slate-100 shadow-md">
-                          <div className="font-semibold text-xs text-purple-300 mb-1 flex items-center gap-1.5">
+                        <div className="max-w-[80%] rounded-2xl rounded-tr-sm bg-[#241A10]/95 border border-[#D4963A]/35 p-3.5 text-sm text-[#F4EDE4]">
+                          <div className="font-semibold text-xs text-[#E5A94C] mb-1 flex items-center gap-1.5">
                             <Terminal className="w-3.5 h-3.5" />
-                            <span>Task Prompt</span>
+                            <span>Task</span>
                           </div>
                           <p className="whitespace-pre-wrap">{safeString(ev.content)}</p>
                         </div>
                       </div>
                     )}
 
-                    {/* User Slash Command */}
-                    {ev.type === 'user_command' && (
+                    {ev.type === "user_command" && (
                       <div className="flex justify-end mb-2">
-                        <div className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-mono text-cyan-300 shadow-sm">
+                        <div className="rounded-xl bg-[#14100C] border border-[#D4963A]/35 px-3 py-1.5 text-xs font-mono text-[#F3C87B]">
                           {safeString(ev.content)}
                         </div>
                       </div>
                     )}
 
-                    {/* Model Thought */}
-                    {ev.type === 'thought' && (
-                      <div className="rounded-xl bg-purple-950/20 border border-purple-500/20 p-3 text-xs text-purple-200/90 leading-relaxed shadow-sm">
-                        <div className="flex items-center justify-between gap-1.5 font-semibold text-purple-400 mb-1">
+                    {ev.type === "thought" && (
+                      <div className="rounded-xl bg-[#14100C]/85 backdrop-blur-md border border-[#D4963A]/25 p-3 text-xs text-[#BFB3A2] leading-relaxed">
+                        <div className="flex items-center justify-between gap-1.5 font-semibold text-[#E5A94C] mb-1">
                           <span className="flex items-center gap-1.5">
                             <Sparkles className="w-3.5 h-3.5" />
-                            <span>Reasoning & Planning</span>
+                            <span>Reasoning</span>
                           </span>
                           <button
                             onClick={() => handleCopyText(ev.id, ev.content)}
-                            className="text-purple-400 hover:text-purple-200 transition-colors p-1"
+                            className="text-[#857969] hover:text-[#F4EDE4] transition-colors p-1"
                             title="Copy thought"
                           >
-                            {isCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            {isCopied ? (
+                              <Check className="w-3 h-3 text-[#5FA876]" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
                           </button>
                         </div>
-                        <div className="whitespace-pre-wrap font-sans">{safeString(ev.content)}</div>
+                        <div className="whitespace-pre-wrap font-sans">
+                          {safeString(ev.content)}
+                        </div>
                       </div>
                     )}
 
-                    {/* Tool Call Start */}
-                    {ev.type === 'tool_start' && (
-                      <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs">
+                    {ev.type === "tool_start" && (
+                      <div className="rounded-xl bg-[#14100C]/85 backdrop-blur-md border border-white/10 p-3 text-xs">
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded font-mono font-medium">
+                            <span className="px-2 py-0.5 bg-[#D4963A]/15 text-[#F3C87B] border border-[#D4963A]/35 rounded font-mono font-medium">
                               {safeString(ev.tool)}
                             </span>
-                            <span className="text-slate-400">Executing tool...</span>
+                            <span className="text-[#BFB3A2]">Running tool...</span>
                           </div>
-                          <div className="animate-spin w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full" />
+                          <div className="animate-spin w-3.5 h-3.5 border-2 border-[#D4963A] border-t-transparent rounded-full" />
                         </div>
                         {ev.arguments && Object.keys(ev.arguments).length > 0 && (
-                          <pre className="p-2 bg-slate-950 rounded text-slate-300 font-mono text-[11px] overflow-x-auto">
+                          <pre className="p-2 bg-[#0C0907] rounded text-[#BFB3A2] font-mono text-[11px] overflow-x-auto">
                             {safeString(ev.arguments)}
                           </pre>
                         )}
                       </div>
                     )}
 
-                    {/* Tool Result */}
-                    {ev.type === 'tool_result' && (
-                      <div className="rounded-xl bg-slate-900/80 border border-slate-800/80 p-3.5 text-xs shadow-md">
-                        <div className="flex items-center justify-between gap-2 mb-2 border-b border-slate-800 pb-2">
+                    {ev.type === "tool_result" && (
+                      <div className="rounded-xl bg-[#14100C]/88 backdrop-blur-md border border-white/10 p-3.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 mb-2 border-b border-white/10 pb-2">
                           <div className="flex items-center gap-2">
-                            <span className={`px-2 py-0.5 rounded font-mono font-medium text-[11px] ${
-                              ev.success
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                            }`}>
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono font-medium text-[11px] ${
+                                ev.success
+                                  ? "bg-[#5FA876]/15 text-[#90CFA3] border border-[#5FA876]/35"
+                                  : "bg-[#C95B5B]/15 text-[#E58A8A] border border-[#C95B5B]/35"
+                              }`}
+                            >
                               {safeString(ev.tool)}
                             </span>
-                            <span className="text-slate-400 font-mono text-[11px]">
-                              {ev.success ? 'Success' : 'Notice / Handled'}
+                            <span className="text-[#857969] font-mono text-[11px]">
+                              {ev.success ? "Success" : "Notice"}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
                             {ev.duration_ms != null && (
-                              <span className="text-[11px] font-mono text-slate-500">
+                              <span className="text-[11px] font-mono text-[#857969]">
                                 {Math.round(Number(ev.duration_ms))}ms
                               </span>
                             )}
                             <button
                               onClick={() => handleCopyText(ev.id, ev.output)}
-                              className="text-slate-400 hover:text-white transition-colors p-1"
+                              className="text-[#857969] hover:text-[#F4EDE4] transition-colors p-1"
                               title="Copy output"
                             >
-                              {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              {isCopied ? (
+                                <Check className="w-3.5 h-3.5 text-[#5FA876]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           </div>
                         </div>
-                        <pre className="p-2.5 bg-slate-950 rounded-lg text-slate-200 font-mono text-[11px] whitespace-pre-wrap max-h-80 overflow-y-auto leading-relaxed">
+                        <pre className="p-2.5 bg-[#0C0907] rounded-lg text-[#F4EDE4] font-mono text-[11px] whitespace-pre-wrap max-h-80 overflow-y-auto leading-relaxed">
                           {outputText}
                         </pre>
                       </div>
                     )}
 
-                    {/* Task Complete */}
-                    {ev.type === 'complete' && (
-                      <div className="rounded-2xl bg-gradient-to-r from-emerald-950/30 via-slate-900 to-slate-900 border border-emerald-500/30 p-4 text-xs text-slate-200 shadow-xl">
-                        <div className="flex items-center justify-between gap-2 mb-2 border-b border-slate-800 pb-2">
-                          <div className="flex items-center gap-2 font-semibold text-emerald-400 text-sm">
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Task Completed Successfully</span>
+                    {ev.type === "complete" && (
+                      <div className="rounded-2xl bg-[#14100C]/90 backdrop-blur-md border border-[#5FA876]/35 p-4 text-xs text-[#F4EDE4]">
+                        <div className="flex items-center justify-between gap-2 mb-2 border-b border-white/10 pb-2">
+                          <div className="flex items-center gap-2 font-semibold text-[#90CFA3] text-sm">
+                            <CheckCircle2 className="w-4 h-4 text-[#5FA876]" />
+                            <span>Completed</span>
                           </div>
                           <div className="flex items-center gap-2">
                             {ev.total_time_ms != null && (
-                              <span className="text-slate-400 font-mono text-[11px]">
-                                {Math.round(Number(ev.total_time_ms))}ms total
+                              <span className="text-[#857969] font-mono text-[11px]">
+                                {Math.round(Number(ev.total_time_ms))}ms
                               </span>
                             )}
                             <button
                               onClick={() => handleCopyText(ev.id, ev.final_response)}
-                              className="text-slate-400 hover:text-white transition-colors p-1"
+                              className="text-[#857969] hover:text-[#F4EDE4] transition-colors p-1"
                               title="Copy final response"
                             >
-                              {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              {isCopied ? (
+                                <Check className="w-3.5 h-3.5 text-[#5FA876]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           </div>
                         </div>
-                        <div className="whitespace-pre-wrap font-sans text-sm leading-relaxed mt-2 text-slate-100">
+                        <div className="whitespace-pre-wrap font-sans text-sm leading-relaxed mt-2 text-[#F4EDE4]">
                           {safeString(ev.final_response)}
                         </div>
                       </div>
                     )}
 
-                    {/* Error */}
-                    {ev.type === 'error' && (
-                      <div className="rounded-xl bg-rose-950/20 border border-rose-500/30 p-3 text-xs text-rose-300 flex items-start gap-2 shadow-sm">
-                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    {ev.type === "error" && (
+                      <div className="rounded-xl bg-[#C95B5B]/15 border border-[#C95B5B]/35 p-3 text-xs text-[#E58A8A] flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-[#C95B5B] shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-rose-400 mb-0.5">Execution Notification</div>
-                          <div className="whitespace-pre-wrap font-mono text-[11px]">{safeString(ev.output)}</div>
+                          <div className="font-semibold mb-0.5">Notice</div>
+                          <div className="whitespace-pre-wrap font-mono text-[11px]">
+                            {safeString(ev.output)}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -821,64 +873,71 @@ export default function ClawStudio({ health, settings }) {
         )}
 
         {/* TAB 2: GIT DIFF */}
-        {activeTab === 'diff' && (
-          <div className="max-w-4xl mx-auto space-y-3">
+        {activeTab === "diff" && (
+          <div className="max-w-3xl mx-auto space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-semibold text-slate-200 flex items-center gap-2 text-sm">
-                <GitBranch className="w-4 h-4 text-cyan-400" />
-                Working Directory Git Diff
+              <h4 className="font-semibold text-[#F4EDE4] flex items-center gap-2 text-sm">
+                <GitBranch className="w-4 h-4 text-[#D4963A]" />
+                Git Diff
               </h4>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => handleRunSlash('/commit')}
-                  className="flex items-center gap-1.5 px-3 py-1 bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 text-xs rounded-lg transition-colors border border-purple-500/40"
+                  onClick={() => handleRunSlash("/commit")}
+                  className="flex items-center gap-1.5 px-3 py-1 bg-[#D4963A] hover:bg-[#E5A94C] text-[#070605] font-medium text-xs rounded-lg transition-colors"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Commit Diff (/commit)</span>
+                  <span>Commit (/commit)</span>
                 </button>
                 <button
                   onClick={handleLoadDiff}
                   disabled={diffLoading}
-                  className="flex items-center gap-1.5 px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-lg transition-colors border border-slate-700"
+                  className="flex items-center gap-1.5 px-3 py-1 bg-[#14100C] hover:bg-[#1C1610] text-[#BFB3A2] text-xs rounded-lg transition-colors border border-white/10"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${diffLoading ? 'animate-spin' : ''}`} />
-                  <span>Refresh Diff</span>
+                  <RefreshCw className={`w-3.5 h-3.5 ${diffLoading ? "animate-spin" : ""}`} />
+                  <span>Refresh</span>
                 </button>
               </div>
             </div>
-            <pre className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono text-slate-200 whitespace-pre-wrap overflow-x-auto leading-relaxed min-h-[300px]">
-              {safeString(gitDiff || 'Click "Refresh Diff" to inspect changes.')}
+            <pre className="p-4 bg-[#0C0907]/90 backdrop-blur-md rounded-xl border border-white/10 text-xs font-mono text-[#F4EDE4] whitespace-pre-wrap overflow-x-auto leading-relaxed min-h-[300px]">
+              {safeString(gitDiff || 'Click "Refresh" to inspect changes.')}
             </pre>
           </div>
         )}
 
         {/* TAB 3: PROJECT GUIDELINES */}
-        {activeTab === 'memory' && (
-          <div className="max-w-4xl mx-auto space-y-4">
-            <h4 className="font-semibold text-slate-200 flex items-center gap-2 text-sm">
-              <FileText className="w-4 h-4 text-purple-400" />
-              Loaded Project Guidelines & Memory Files ({memoryFiles.length})
+        {activeTab === "memory" && (
+          <div className="max-w-3xl mx-auto space-y-4">
+            <h4 className="font-semibold text-[#F4EDE4] flex items-center gap-2 text-sm">
+              <FileText className="w-4 h-4 text-[#D4963A]" />
+              Project Guidelines ({memoryFiles.length})
             </h4>
             {memoryFiles.length === 0 ? (
-              <div className="p-8 text-center bg-slate-900/50 rounded-2xl border border-slate-800 text-slate-400 text-xs">
+              <div className="p-8 text-center bg-[#14100C]/85 rounded-2xl border border-white/10 text-[#BFB3A2] text-xs">
                 No CLAUDE.md or AGENTS.md detected in the active workspace.
                 <div className="mt-3">
                   <button
-                    onClick={() => handleRunSlash('/init')}
-                    className="px-3 py-1.5 bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/40 rounded-lg text-xs font-medium"
+                    onClick={() => handleRunSlash("/init")}
+                    className="px-3 py-1.5 bg-[#D4963A] hover:bg-[#E5A94C] text-[#070605] rounded-lg text-xs font-semibold"
                   >
-                    ⚙️ Run /init to Scaffold Guidelines
+                    Run /init
                   </button>
                 </div>
               </div>
             ) : (
               memoryFiles.map((f, i) => (
-                <div key={i} className="rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-2">
+                <div
+                  key={i}
+                  className="rounded-xl bg-[#14100C]/85 backdrop-blur-md border border-white/10 p-4 space-y-2"
+                >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-purple-300 font-mono">{safeString(f.file_name)}</span>
-                    <span className="text-slate-500 font-mono">{safeString(f.char_count)} chars</span>
+                    <span className="font-semibold text-[#F3C87B] font-mono">
+                      {safeString(f.file_name)}
+                    </span>
+                    <span className="text-[#857969] font-mono">
+                      {safeString(f.char_count)} chars
+                    </span>
                   </div>
-                  <pre className="p-3 bg-slate-950 rounded-lg text-slate-300 font-mono text-[11px] whitespace-pre-wrap max-h-60 overflow-y-auto">
+                  <pre className="p-3 bg-[#0C0907] rounded-lg text-[#BFB3A2] font-mono text-[11px] whitespace-pre-wrap max-h-60 overflow-y-auto">
                     {safeString(f.content)}
                   </pre>
                 </div>
@@ -888,44 +947,43 @@ export default function ClawStudio({ health, settings }) {
         )}
 
         {/* TAB 4: DIRECT TERMINAL RUNNER */}
-        {activeTab === 'direct' && (
-          <div className="max-w-4xl mx-auto space-y-3">
-            <h4 className="font-semibold text-slate-200 flex items-center gap-2 text-sm">
-              <Terminal className="w-4 h-4 text-emerald-400" />
-              Direct Workspace Shell Runner
+        {activeTab === "direct" && (
+          <div className="max-w-3xl mx-auto space-y-3">
+            <h4 className="font-semibold text-[#F4EDE4] flex items-center gap-2 text-sm">
+              <Terminal className="w-4 h-4 text-[#D4963A]" />
+              Terminal Runner
             </h4>
             <div className="flex items-center gap-2">
-              <span className="text-emerald-400 font-mono text-sm">$</span>
+              <span className="text-[#D4963A] font-mono text-sm">$</span>
               <input
                 type="text"
                 value={directCommand}
                 onChange={(e) => setDirectCommand(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleRunDirect()}
+                onKeyDown={(e) => e.key === "Enter" && handleRunDirect()}
                 placeholder="git status, git diff, ls -la, python3 -m unittest..."
-                className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
+                className="flex-1 bg-[#14100C] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-[#F4EDE4] font-mono focus:outline-none focus:border-[#D4963A]"
               />
               <button
                 onClick={handleRunDirect}
                 disabled={directLoading}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-medium transition-colors"
+                className="px-3 py-1.5 bg-[#D4963A] hover:bg-[#E5A94C] text-[#070605] rounded-lg text-xs font-semibold transition-colors"
               >
-                {directLoading ? 'Running...' : 'Run'}
+                {directLoading ? "Running..." : "Run"}
               </button>
             </div>
-            
-            {/* Quick Command Chips */}
+
             <div className="flex items-center gap-2 pt-1">
-              <span className="text-[10px] text-slate-500 font-mono">Quick Run:</span>
-              {['git status', 'git diff', 'ls -la', 'pwd'].map((cmd) => (
+              <span className="text-[10px] text-[#857969] font-mono">Quick:</span>
+              {["git status", "git diff", "ls -la", "pwd"].map((cmd) => (
                 <button
                   key={cmd}
                   onClick={() => {
                     setDirectCommand(cmd);
-                    executeDirectTool('bash', { command: cmd }).then(res => {
+                    executeDirectTool("bash", { command: cmd }).then((res) => {
                       setDirectOutput(safeString(res?.output || res?.error));
                     });
                   }}
-                  className="px-2 py-0.5 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded font-mono text-[10px] border border-slate-800"
+                  className="px-2 py-0.5 bg-[#14100C] hover:bg-[#1C1610] text-[#BFB3A2] rounded font-mono text-[10px] border border-white/10"
                 >
                   {cmd}
                 </button>
@@ -933,7 +991,7 @@ export default function ClawStudio({ health, settings }) {
             </div>
 
             {directOutput && (
-              <pre className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono text-slate-200 whitespace-pre-wrap overflow-x-auto min-h-[200px]">
+              <pre className="p-4 bg-[#0C0907]/90 backdrop-blur-md rounded-xl border border-white/10 text-xs font-mono text-[#F4EDE4] whitespace-pre-wrap overflow-x-auto min-h-[200px]">
                 {safeString(directOutput)}
               </pre>
             )}
@@ -942,8 +1000,8 @@ export default function ClawStudio({ health, settings }) {
       </div>
 
       {/* 4. PROMPT INPUT BAR */}
-      <div className="p-4 bg-slate-900/90 border-t border-slate-800/80 shrink-0">
-        <div className="max-w-4xl mx-auto relative glass-input rounded-2xl p-2 border border-slate-700/80 focus-within:border-purple-500/60 shadow-2xl">
+      <div className="relative z-10 p-4 bg-[#070605]/90 backdrop-blur-md border-t border-white/10 shrink-0">
+        <div className="max-w-3xl mx-auto relative glass-input rounded-2xl p-2">
           <div className="flex items-end gap-2">
             <textarea
               ref={textareaRef}
@@ -951,20 +1009,20 @@ export default function ClawStudio({ health, settings }) {
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   handleExecuteTask();
                 }
               }}
-              placeholder="Give Claw Code a task (or type /doctor, /review, /diff, /commit, /help)..."
-              className="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm resize-none focus:outline-none max-h-40 leading-relaxed py-1 px-2 font-mono"
+              placeholder="Give Claw Code a task (or type /doctor, /review, /diff, /help)..."
+              className="flex-1 bg-transparent text-[#F4EDE4] placeholder-[#857969] text-sm resize-none focus:outline-none max-h-40 leading-relaxed py-1.5 px-2 font-mono"
               disabled={isExecuting}
             />
 
             {isExecuting ? (
               <button
                 onClick={handleStopExecution}
-                className="p-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition-all shrink-0 flex items-center justify-center shadow-lg active:scale-95"
+                className="p-2.5 rounded-xl bg-[#C95B5B] hover:opacity-90 text-white transition-opacity shrink-0 flex items-center justify-center"
                 title="Stop Execution"
               >
                 <Square className="w-4 h-4 fill-white" />
@@ -975,18 +1033,14 @@ export default function ClawStudio({ health, settings }) {
                 disabled={!prompt.trim()}
                 className={`p-2.5 rounded-xl transition-all shrink-0 flex items-center justify-center ${
                   prompt.trim()
-                    ? 'bg-gradient-to-r from-purple-600 to-cyan-500 text-white shadow-lg hover:brightness-110 active:scale-95'
-                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                    ? "bg-[#D4963A] hover:bg-[#E5A94C] text-[#070605] active:scale-95"
+                    : "bg-[#1C1610] text-[#857969] cursor-not-allowed"
                 }`}
                 title="Execute Task"
               >
-                <Play className="w-4 h-4 fill-white" />
+                <Play className="w-4 h-4 fill-current" />
               </button>
             )}
-          </div>
-          <div className="flex items-center justify-between px-2 pt-1.5 text-[10px] text-slate-500 font-mono">
-            <span>Claw Code Autonomous Agent Harness</span>
-            <span>Enter to run, Shift+Enter for new line</span>
           </div>
         </div>
       </div>

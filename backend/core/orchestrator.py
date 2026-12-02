@@ -335,7 +335,8 @@ class Orchestrator:
         user_prompt: str,
         plan: OrchestrationPlan,
         simulate: bool = False,
-        attachments: Optional[List[Dict[str, Any]]] = None
+        attachments: Optional[List[Dict[str, Any]]] = None,
+        context: Optional[str] = None
     ) -> OrchestrationResult:
         """
         Executes an orchestration plan sequentially across models.
@@ -368,8 +369,10 @@ class Orchestrator:
                 if stage.system_prompt:
                     messages.append({"role": "system", "content": stage.system_prompt})
 
-                # Append attachment details to prompt context if present
+                # Prepend conversation/cross-chat memory context if present
                 effective_prompt = user_prompt
+                if context:
+                    effective_prompt = f"{context}\n\n### Current User Message:\n{effective_prompt}"
                 if attachments and len(attachments) > 0:
                     att_summaries = []
                     for a in attachments:

@@ -3,9 +3,13 @@
  * Robust, memory-safe communication with the local FastAPI backend.
  */
 
-const API_BASE = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? (window.location.port === '8000' ? '' : 'http://127.0.0.1:8000')
-  : '';
+const API_BASE =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+    ? window.location.port === "8000"
+      ? ""
+      : "http://127.0.0.1:8000"
+    : "";
 
 // ==========================================
 // SYSTEM & HEALTH
@@ -17,7 +21,7 @@ export async function fetchHealth() {
     if (!res.ok) throw new Error(`Health check failed: ${res.statusText}`);
     return await res.json();
   } catch (err) {
-    console.warn('fetchHealth error:', err);
+    console.warn("fetchHealth error:", err);
     return null;
   }
 }
@@ -28,15 +32,15 @@ export async function fetchSettings() {
     if (!res.ok) throw new Error(`Fetch settings failed: ${res.statusText}`);
     return await res.json();
   } catch (err) {
-    console.warn('fetchSettings error:', err);
+    console.warn("fetchSettings error:", err);
     return null;
   }
 }
 
 export async function updateSettings(newSettings) {
   const res = await fetch(`${API_BASE}/api/settings`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(newSettings),
   });
   if (!res.ok) throw new Error(`Update settings failed: ${res.statusText}`);
@@ -45,15 +49,15 @@ export async function updateSettings(newSettings) {
 
 export async function fetchModels(params = {}) {
   const query = new URLSearchParams(params).toString();
-  const res = await fetch(`${API_BASE}/api/models${query ? `?${query}` : ''}`);
+  const res = await fetch(`${API_BASE}/api/models${query ? `?${query}` : ""}`);
   if (!res.ok) throw new Error(`Fetch models failed: ${res.statusText}`);
   return await res.json();
 }
 
 export async function selectActiveModels(modelIds) {
   const res = await fetch(`${API_BASE}/api/models/select`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model_ids: modelIds }),
   });
   if (!res.ok) throw new Error(`Select models failed: ${res.statusText}`);
@@ -66,7 +70,7 @@ export async function fetchConversations(limit = 30) {
     if (!res.ok) throw new Error(`Fetch conversations failed: ${res.statusText}`);
     return await res.json();
   } catch (err) {
-    console.warn('fetchConversations error:', err);
+    console.warn("fetchConversations error:", err);
     return { conversations: [] };
   }
 }
@@ -83,7 +87,7 @@ export async function fetchMetrics() {
     if (!res.ok) throw new Error(`Fetch metrics failed: ${res.statusText}`);
     return await res.json();
   } catch (err) {
-    console.warn('fetchMetrics error:', err);
+    console.warn("fetchMetrics error:", err);
     return null;
   }
 }
@@ -92,7 +96,12 @@ export async function fetchMetrics() {
 // CHAT & MULTI-MODEL ORCHESTRATION
 // ==========================================
 
-export async function sendChatMessage({ prompt, sessionId, selectedModels = null, simulate = false }) {
+export async function sendChatMessage({
+  prompt,
+  sessionId,
+  selectedModels = null,
+  simulate = false,
+}) {
   const payload = {
     prompt,
     session_id: sessionId,
@@ -100,8 +109,8 @@ export async function sendChatMessage({ prompt, sessionId, selectedModels = null
     simulate: Boolean(simulate),
   };
   const res = await fetch(`${API_BASE}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -140,28 +149,30 @@ export async function streamChatMessage({
 
   try {
     const res = await fetch(`${API_BASE}/api/chat/stream`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal,
     });
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || errData.message || `Stream request failed: ${res.statusText}`);
+      throw new Error(
+        errData.detail || errData.message || `Stream request failed: ${res.statusText}`
+      );
     }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
-    let buffer = '';
+    let buffer = "";
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
-      const blocks = buffer.split('\n\n');
-      buffer = blocks.pop() || '';
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() || "";
 
       for (const block of blocks) {
         if (!block.trim()) continue;
@@ -169,12 +180,12 @@ export async function streamChatMessage({
         let currentEvent = null;
         let dataStr = null;
 
-        const lines = block.split('\n');
+        const lines = block.split("\n");
         for (const line of lines) {
           const trimmed = line.trim();
-          if (trimmed.startsWith('event:')) {
+          if (trimmed.startsWith("event:")) {
             currentEvent = trimmed.slice(6).trim();
-          } else if (trimmed.startsWith('data:')) {
+          } else if (trimmed.startsWith("data:")) {
             dataStr = trimmed.slice(5).trim();
           }
         }
@@ -186,42 +197,42 @@ export async function streamChatMessage({
           const eventType = currentEvent || parsed.event;
 
           switch (eventType) {
-            case 'routing':
+            case "routing":
               onRouting?.(parsed);
               break;
-            case 'stage_start':
+            case "stage_start":
               onStageStart?.(parsed);
               break;
-            case 'stage_complete':
+            case "stage_complete":
               onStageComplete?.(parsed);
               break;
-            case 'synthesis_start':
+            case "synthesis_start":
               onSynthesisStart?.(parsed);
               break;
-            case 'token':
+            case "token":
               if (parsed.delta) {
                 onToken?.(parsed.delta);
               } else if (parsed.token) {
                 onToken?.(parsed.token);
               }
               break;
-            case 'done':
+            case "done":
               onDone?.(parsed);
               break;
-            case 'error':
+            case "error":
               onError?.(parsed);
               break;
             default:
               break;
           }
         } catch (e) {
-          console.warn('Failed parsing chat SSE block:', dataStr, e);
+          console.warn("Failed parsing chat SSE block:", dataStr, e);
         }
       }
     }
   } catch (err) {
-    if (err.name === 'AbortError') {
-      console.log('Chat stream aborted by user');
+    if (err.name === "AbortError") {
+      console.log("Chat stream aborted by user");
       return;
     }
     onError?.(err);
@@ -237,7 +248,7 @@ export async function streamChatMessage({
  */
 export async function streamAgentTask({
   task,
-  modelId = 'qwen2.5-coder:7b',
+  modelId = "qwen2.5-coder:7b",
   maxTurns = 12,
   workspaceRoot = null,
   signal = null,
@@ -257,28 +268,30 @@ export async function streamAgentTask({
 
   try {
     const res = await fetch(`${API_BASE}/api/agent/stream`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal,
     });
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || errData.message || `Agent stream request failed: ${res.statusText}`);
+      throw new Error(
+        errData.detail || errData.message || `Agent stream request failed: ${res.statusText}`
+      );
     }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
-    let buffer = '';
+    let buffer = "";
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
-      const blocks = buffer.split('\n\n');
-      buffer = blocks.pop() || '';
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() || "";
 
       for (const block of blocks) {
         if (!block.trim()) continue;
@@ -286,12 +299,12 @@ export async function streamAgentTask({
         let currentEvent = null;
         let dataStr = null;
 
-        const lines = block.split('\n');
+        const lines = block.split("\n");
         for (const line of lines) {
           const trimmed = line.trim();
-          if (trimmed.startsWith('event:')) {
+          if (trimmed.startsWith("event:")) {
             currentEvent = trimmed.slice(6).trim();
-          } else if (trimmed.startsWith('data:')) {
+          } else if (trimmed.startsWith("data:")) {
             dataStr = trimmed.slice(5).trim();
           }
         }
@@ -303,35 +316,35 @@ export async function streamAgentTask({
           const eventType = currentEvent || data.event;
 
           switch (eventType) {
-            case 'start':
+            case "start":
               onStart?.(data);
               break;
-            case 'thought':
+            case "thought":
               onThought?.(data);
               break;
-            case 'tool_start':
+            case "tool_start":
               onToolStart?.(data);
               break;
-            case 'tool_result':
+            case "tool_result":
               onToolResult?.(data);
               break;
-            case 'complete':
+            case "complete":
               onComplete?.(data);
               break;
-            case 'error':
+            case "error":
               onError?.(data);
               break;
             default:
               break;
           }
         } catch (e) {
-          console.warn('Failed parsing agent SSE event:', dataStr, e);
+          console.warn("Failed parsing agent SSE event:", dataStr, e);
         }
       }
     }
   } catch (err) {
-    if (err.name === 'AbortError') {
-      console.log('Agent stream aborted by user');
+    if (err.name === "AbortError") {
+      console.log("Agent stream aborted by user");
       return;
     }
     onError?.(err);
@@ -340,19 +353,21 @@ export async function streamAgentTask({
 
 export async function fetchAgentTools() {
   const res = await fetch(`${API_BASE}/api/agent/tools`);
-  if (!res.ok) throw new Error('Failed to fetch agent tools');
+  if (!res.ok) throw new Error("Failed to fetch agent tools");
   return await res.json();
 }
 
 export async function executeSlashCommand({ command, workspaceRoot = null }) {
   const res = await fetch(`${API_BASE}/api/claw/slash`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ command, workspace_root: workspaceRoot }),
   });
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.detail || errData.message || `Slash command execution failed: ${res.statusText}`);
+    throw new Error(
+      errData.detail || errData.message || `Slash command execution failed: ${res.statusText}`
+    );
   }
   return await res.json();
 }
@@ -370,7 +385,7 @@ export async function fetchClawDoctor() {
 }
 
 export async function fetchClawDiff(path = null) {
-  const query = path ? `?path=${encodeURIComponent(path)}` : '';
+  const query = path ? `?path=${encodeURIComponent(path)}` : "";
   const res = await fetch(`${API_BASE}/api/claw/diff${query}`);
   if (!res.ok) throw new Error(`Failed to fetch git diff: ${res.statusText}`);
   return await res.json();
@@ -378,42 +393,223 @@ export async function fetchClawDiff(path = null) {
 
 export async function setClawWorkspace(path) {
   const res = await fetch(`${API_BASE}/api/claw/workspace`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path }),
   });
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.detail || errData.message || `Failed to set workspace: ${res.statusText}`);
+    throw new Error(
+      errData.detail || errData.message || `Failed to set workspace: ${res.statusText}`
+    );
   }
   return await res.json();
 }
 
 export async function fetchClawPermissions() {
   const res = await fetch(`${API_BASE}/api/agent/permissions`);
-  if (!res.ok) throw new Error('Failed to fetch permissions');
+  if (!res.ok) throw new Error("Failed to fetch permissions");
   return await res.json();
 }
 
 export async function updateClawPermissions(mode) {
   const res = await fetch(`${API_BASE}/api/agent/permissions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode }),
   });
-  if (!res.ok) throw new Error('Failed to update permissions');
+  if (!res.ok) throw new Error("Failed to update permissions");
   return await res.json();
 }
 
 export async function executeDirectTool(toolName, argumentsObj = {}) {
   const res = await fetch(`${API_BASE}/api/agent/execute`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tool_name: toolName, arguments: argumentsObj }),
   });
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.detail || errData.message || 'Failed to execute tool directly');
+    throw new Error(errData.detail || errData.message || "Failed to execute tool directly");
   }
   return await res.json();
+}
+
+export async function generateImage({ prompt, model = "pollinations/flux", size = "1024x1024" }) {
+  const res = await fetch(`${API_BASE}/api/media/image`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, model, size }),
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Image generation failed");
+  }
+  return await res.json();
+}
+
+export async function generateVideo({ prompt, model = "veo-free/veo" }) {
+  const res = await fetch(`${API_BASE}/api/media/video`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, model }),
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Video generation failed");
+  }
+  return await res.json();
+}
+
+export async function cloneGitHubRepo(repoUrl) {
+  const res = await fetch(`${API_BASE}/api/cli/github/clone`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ repo_url: repoUrl }),
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Failed to clone repository");
+  }
+  return await res.json();
+}
+
+export async function fetchCliWorkspaces() {
+  const res = await fetch(`${API_BASE}/api/cli/workspaces`);
+  if (!res.ok) return { workspaces: [] };
+  return await res.json();
+}
+
+export async function selectCliWorkspace(workspaceName) {
+  const res = await fetch(`${API_BASE}/api/cli/workspaces/select`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspace_name: workspaceName }),
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Failed to select workspace");
+  }
+  return await res.json();
+}
+
+function authHeaders(token) {
+  return token
+    ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
+    : { "Content-Type": "application/json" };
+}
+
+async function handleJsonRes(res, fallbackMsg) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || fallbackMsg);
+  }
+  return data;
+}
+
+export async function authSignup({ email, password, displayName }) {
+  const res = await fetch(`${API_BASE}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, display_name: displayName || "" }),
+  });
+  return handleJsonRes(res, "Signup failed");
+}
+
+export async function authLogin({ email, password }) {
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  return handleJsonRes(res, "Login failed");
+}
+
+export async function authMe(token) {
+  const res = await fetch(`${API_BASE}/api/auth/me`, {
+    headers: authHeaders(token),
+  });
+  return handleJsonRes(res, "Session expired");
+}
+
+export async function authVerifyEmail({ email, code }) {
+  const res = await fetch(`${API_BASE}/api/auth/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, code }),
+  });
+  return handleJsonRes(res, "Verification failed");
+}
+
+export async function authResendVerification(email) {
+  const res = await fetch(`${API_BASE}/api/auth/resend-verification`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return handleJsonRes(res, "Resend failed");
+}
+
+export async function authForgotPassword(email) {
+  const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return handleJsonRes(res, "Password reset request failed");
+}
+
+export async function authResetPassword({ email, code, newPassword }) {
+  const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, code, new_password: newPassword }),
+  });
+  return handleJsonRes(res, "Password reset failed");
+}
+
+export async function authCompleteOnboarding({ token, displayName }) {
+  const res = await fetch(`${API_BASE}/api/auth/onboarding`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ display_name: displayName || "" }),
+  });
+  return handleJsonRes(res, "Onboarding failed");
+}
+
+export async function authDeleteAccount(token) {
+  const res = await fetch(`${API_BASE}/api/auth/account`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+  return handleJsonRes(res, "Account deletion failed");
+}
+
+export async function trackEvent(eventName, properties = {}, token = null) {
+  try {
+    await fetch(`${API_BASE}/api/telemetry/event`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ event_name: eventName, properties }),
+    });
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function trackError(source, message, stack = "", token = null) {
+  try {
+    await fetch(`${API_BASE}/api/telemetry/error`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ source, message: String(message || ""), stack: String(stack || "") }),
+    });
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function triggerDatabaseBackup() {
+  const res = await fetch(`${API_BASE}/api/system/backup`, { method: "POST" });
+  return handleJsonRes(res, "Backup failed");
 }

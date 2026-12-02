@@ -52,6 +52,37 @@ def print_help():
   ./synora doctor           # Verify OmniRoute and system health
 """)
 
+def resolve_binary(name: str, *fallbacks: str) -> str:
+    """Resolve binary via PATH first, then first executable fallback, else last fallback."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for candidate in fallbacks:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return fallbacks[-1] if fallbacks else name
+
+OLLAMA_BIN = resolve_binary("ollama", "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama")
+NPM_BIN = resolve_binary("npm", "/usr/local/bin/npm", "/opt/homebrew/bin/npm", "npm")
+
+def ensure_env():
+    env_path = root / ".env"
+    example_path = root / ".env.example"
+    if not env_path.exists() and example_path.exists():
+        shutil.copy(example_path, env_path)
+        print(f"{GREEN}✅ Created .env from .env.example — configure OMNIROUTE_API_KEY if using cloud providers{RESET}")
+
+def ensure_js_deps(require_root: bool = True, require_frontend: bool = True):
+    if require_root and not (root / "node_modules" / "next").exists():
+        print(f"{YELLOW}📦 Root node_modules/next missing — running npm install...{RESET}")
+        subprocess.run([NPM_BIN, "install"], cwd=str(root), check=True)
+        if not (root / "node_modules" / "next").exists():
+            print("❌ Package 'next' is still missing after npm install.", file=sys.stderr)
+            sys.exit(1)
+    if require_frontend and not (root / "frontend" / "node_modules").exists():
+        print(f"{YELLOW}📦 frontend/node_modules missing — running npm install...{RESET}")
+        subprocess.run([NPM_BIN, "--prefix", "frontend", "install"], cwd=str(root), check=True)
+
 def check_and_bootstrap_models():
     """
     Zero-Click Auto-Provisioning on First Run:
@@ -62,7 +93,7 @@ def check_and_bootstrap_models():
     import urllib.request
     import json
 
-    ollama_path = shutil.which("ollama") or "/opt/homebrew/bin/ollama" or "/usr/local/bin/ollama"
+    ollama_path = OLLAMA_BIN
     if not shutil.which("ollama") and not os.path.exists(ollama_path):
         return
 
@@ -114,6 +145,8 @@ def check_and_bootstrap_models():
 
 def run_all():
     print(BANNER)
+    ensure_env()
+    ensure_js_deps(require_root=True, require_frontend=True)
     check_and_bootstrap_models()
     print(f"{CYAN}🚀 Launching complete SYNORA AI + OmniRoute ecosystem...{RESET}")
     print(f"  • {BOLD}OmniRoute Gateway:{RESET} http://localhost:20128/v1 (376 AI Providers)")
@@ -128,7 +161,7 @@ def run_all():
         "-n", "omniroute,backend,frontend",
         "-c", "blue,green,magenta",
         "npm run dev",
-        f"{sys.executable} -m uvicorn backend.main:app --port 8000 --reload",
+        f"SYNORA_AUTO_START_OMNIROUTE=false {sys.executable} -m uvicorn backend.main:app --port 8000 --reload",
         "npm --prefix frontend run dev"
     ]
     try:
@@ -138,6 +171,7 @@ def run_all():
 
 def run_backend():
     print(f"{GREEN}🚀 Starting SYNORA FastAPI Backend on port 8000...{RESET}")
+    ensure_env()
     check_and_bootstrap_models()
     try:
         from backend.core.omniroute_process import omniroute_process_manager
@@ -149,15 +183,19 @@ def run_backend():
 
 def run_omniroute():
     print(f"{CYAN}⚡ Starting OmniRoute AI Gateway on port 20128...{RESET}")
-    cmd = ["npm", "run", "dev"]
+    ensure_env()
+    ensure_js_deps(require_root=True, require_frontend=False)
+    cmd = [NPM_BIN, "run", "dev"]
     subprocess.run(cmd, cwd=str(root))
 
 def run_frontend():
     print(f"{MAGENTA}🎨 Starting SYNORA Web UI on port 5173...{RESET}")
-    cmd = ["npm", "run", "dev"]
+    ensure_js_deps(require_root=False, require_frontend=True)
+    cmd = [NPM_BIN, "run", "dev"]
     subprocess.run(cmd, cwd=str(root / "frontend"))
 
 def run_claw():
+    ensure_env()
     check_and_bootstrap_models()
     try:
         from backend.core.omniroute_process import omniroute_process_manager
@@ -169,6 +207,7 @@ def run_claw():
     main()
 
 def run_doctor():
+    ensure_env()
     import asyncio
     from backend.agent.commands import slash_command_registry
     res = asyncio.run(slash_command_registry.cmd_doctor())

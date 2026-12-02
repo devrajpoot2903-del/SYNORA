@@ -160,7 +160,33 @@ class SlashCommandRegistry:
         else:
             checks.append("✅ [PASS] Hardware: M2 Memory Safe (Sequential keep_alive=0)")
 
-        # 6. Tools Availability
+        # 6. Environment & Dependencies Readiness
+        from pathlib import Path
+        import shutil as _shutil
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        env_exists = (repo_root / ".env").exists()
+        root_next_exists = (repo_root / "node_modules" / "next").exists()
+        fe_deps_exists = (repo_root / "frontend" / "node_modules").exists()
+
+        checks.append(
+            "✅ [PASS] Environment (.env): Present"
+            if env_exists
+            else "⚠️ [WARN] Environment (.env): Missing (Copy .env.example to .env)"
+        )
+        checks.append(
+            "✅ [PASS] OmniRoute Deps (node_modules): Installed"
+            if root_next_exists
+            else "❌ [FAIL] OmniRoute Deps (node_modules/next): Missing (Run 'npm install')"
+        )
+        checks.append(
+            "✅ [PASS] Frontend Deps (frontend/node_modules): Installed"
+            if fe_deps_exists
+            else "⚠️ [WARN] Frontend Deps (frontend/node_modules): Missing (Run 'npm --prefix frontend install')"
+        )
+        if not _shutil.which("cargo") or not _shutil.which("rustc"):
+            checks.append("ℹ️ [INFO] Rust Toolchain (cargo/rustc): Not installed (Optional — only needed for claw-code/rust)")
+
+        # 7. Tools Availability
         tools_count = len(tool_manager.get_tool_definitions())
         checks.append(f"✅ [PASS] Tools Registered: {tools_count} native Claw tools ready")
 

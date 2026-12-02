@@ -82,6 +82,23 @@ class ModelAvailability:
             except Exception as exc:
                 self.is_omniroute_online = False
 
+        # 1b. Direct Apinex Cloud Provider Models
+        apinex_models = [
+            "free/glm-5.3",
+            "free/glm-5.3-flash",
+            "free/deepseek-v4.1-flash",
+            "free/deepseek-v4-flash-0731",
+            "free/deepseek-v4-pro-0813",
+        ]
+        for apx_id in apinex_models:
+            if settings.get_apinex_key(apx_id):
+                self.omniroute_models.add(apx_id)
+                self.installed_models.add(apx_id)
+                self.is_omniroute_online = True
+                profile = model_registry.get(apx_id)
+                if profile:
+                    profile.is_installed = True
+
         # 2. Probe Ollama Daemon
         try:
             async with httpx.AsyncClient(timeout=1.5) as client:
@@ -116,7 +133,7 @@ class ModelAvailability:
             return True
         from backend.models.registry import model_registry
         profile = model_registry.get(model_name)
-        if profile and getattr(profile, "provider", None) == "omniroute":
+        if profile and getattr(profile, "provider", None) in ("omniroute", "apinex"):
             return True
         # Common cloud model prefixes
         cloud_prefixes = ["claude", "gpt", "o1", "o3", "deepseek", "gemini", "omniroute"]

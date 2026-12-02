@@ -1,6 +1,6 @@
 import re
 from typing import List, Dict, Any, Optional
-from backend.database.sqlite import get_session_history
+from backend.database.sqlite import get_session_history, search_chat_memory
 
 class ConversationMemory:
     def __init__(self, max_context_turns: int = 4, max_context_chars: int = 6000):
@@ -37,34 +37,45 @@ class ConversationMemory:
 
         return False
 
-    def get_conversation_context(self, session_id: Optional[str]) -> Optional[str]:
+    def get_conversation_context(self, session_id: Optional[str], query: Optional[str] = None) -> Optional[str]:
         """
-        Retrieves recent turns and formats them as contextual memory for the models.
+        Retrieves recent turns from the current session AND keyword-matched memories from
+        previous chat sessions so any model can continue with prior knowledge.
         """
-        if not session_id:
-            return None
-
-        turns = get_session_history(session_id, limit=self.max_context_turns)
-        if not turns:
-            return None
-
-        context_lines = ["### Prior Conversation Context:"]
+        context_lines: List[str] = []
         total_chars = 0
 
-        for turn in turns:
-            # Include prompt and a bounded excerpt of previous answer
-            prompt_snip = turn["user_prompt"].strip()
-            resp_snip = turn["final_response"].strip()
-            if len(resp_snip) > 800:
-                resp_snip = resp_snip[:800] + "... [truncated]"
+        if session_id:
+            turns = get_session_history(session_id, limit=self.max_context_turns)
+            if turns:
+                context_lines.append("### Prior Conversation Context:")
+                for turn in turns:
+                    prompt_snip = turn["user_prompt"].strip()
+                    resp_snip = turn["final_response"].strip()
+                    if len(resp_snip) > 800:
+                        resp_snip = resp_snip[:800] + "... [truncated]"
 
-            turn_str = f"User Turn {turn['turn_index']}: {prompt_snip}\nSYNORA Response: {resp_snip}\n"
-            if total_chars + len(turn_str) > self.max_context_chars:
-                break
+                    turn_str = f"User Turn {turn['turn_index']}: {prompt_snip}\nSYNORA Response: {resp_snip}\n"
+                    if total_chars + len(turn_str) > self.max_context_chars:
+                        break
+                    context_lines.append(turn_str)
+                    total_chars += len(turn_str)
 
-            context_lines.append(turn_str)
-            total_chars += len(turn_str)
+        if query:
+            recalled = search_chat_memory(query, exclude_session_id=session_id, limit=4)
+            if recalled:
+                context_lines.append("### Recalled Memory from Previous Chats:")
+                for mem in recalled:
+                    p_snip = (mem.get("user_prompt") or "").strip()
+                    r_snip = (mem.get("final_response") or "").strip()
+                    if len(r_snip) > 500:
+                        r_snip = r_snip[:500] + "... [truncated]"
+                    mem_str = f"Previous Chat ({mem.get('timestamp', '')}):\nUser: {p_snip}\nAssistant: {r_snip}\n"
+                    if total_chars + len(mem_str) > self.max_context_chars:
+                        break
+                    context_lines.append(mem_str)
+                    total_chars += len(mem_str)
 
-        return "\n".join(context_lines)
+        return "\n".join(context_lines) if context_lines else None
 
 memory = ConversationMemory()

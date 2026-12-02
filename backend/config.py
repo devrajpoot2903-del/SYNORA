@@ -22,6 +22,30 @@ class Settings(BaseModel):
     OMNIROUTE_FALLBACK_TO_OLLAMA: bool = os.getenv("OMNIROUTE_FALLBACK_TO_OLLAMA", "true").lower() == "true"
     OMNIROUTE_AUTO_START: bool = os.getenv("SYNORA_AUTO_START_OMNIROUTE", "true").lower() == "true"
 
+    # Apinex Cloud Provider Settings (GLM & DeepSeek V4 series)
+    APINEX_BASE_URL: str = os.getenv("APINEX_BASE_URL", "https://api.apinex.bond/v1")
+    APINEX_API_KEY: str = os.getenv("APINEX_API_KEY", "")
+    APINEX_KEY_GLM_5_3: str = os.getenv("APINEX_KEY_GLM_5_3", "")
+    APINEX_KEY_DEEPSEEK_V4_1_FLASH: str = os.getenv("APINEX_KEY_DEEPSEEK_V4_1_FLASH", "")
+    APINEX_KEY_DEEPSEEK_V4_FLASH: str = os.getenv("APINEX_KEY_DEEPSEEK_V4_FLASH", "")
+    APINEX_KEY_DEEPSEEK_V4_PRO: str = os.getenv("APINEX_KEY_DEEPSEEK_V4_PRO", "")
+
+    def get_apinex_key(self, model_id: str) -> str:
+        """Returns the model-specific Apinex API key if configured."""
+        mapping = {
+            "free/glm-5.3": self.APINEX_KEY_GLM_5_3 or self.APINEX_API_KEY,
+            "glm-5.3": self.APINEX_KEY_GLM_5_3 or self.APINEX_API_KEY,
+            "free/glm-5.3-flash": self.APINEX_API_KEY,
+            "glm-5.3-flash": self.APINEX_API_KEY,
+            "free/deepseek-v4.1-flash": self.APINEX_KEY_DEEPSEEK_V4_1_FLASH or self.APINEX_API_KEY,
+            "deepseek-v4.1-flash": self.APINEX_KEY_DEEPSEEK_V4_1_FLASH or self.APINEX_API_KEY,
+            "free/deepseek-v4-flash-0731": self.APINEX_KEY_DEEPSEEK_V4_FLASH or self.APINEX_API_KEY,
+            "deepseek-v4-flash": self.APINEX_KEY_DEEPSEEK_V4_FLASH or self.APINEX_API_KEY,
+            "free/deepseek-v4-pro-0813": self.APINEX_KEY_DEEPSEEK_V4_PRO or self.APINEX_API_KEY,
+            "deepseek-v4-pro": self.APINEX_KEY_DEEPSEEK_V4_PRO or self.APINEX_API_KEY,
+        }
+        return mapping.get(model_id, "")
+
     # Routing & Provider Strategy ("auto", "omniroute", "ollama", "hybrid")
     DEFAULT_PROVIDER: str = os.getenv("SYNORA_DEFAULT_PROVIDER", "auto")
     DEFAULT_CLAW_MODEL: str = os.getenv("DEFAULT_CLAW_MODEL", "auto")

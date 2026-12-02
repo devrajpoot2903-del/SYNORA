@@ -1,18 +1,15 @@
-import React from 'react';
-import { 
-  Menu, 
-  Settings as SettingsIcon, 
-  Activity, 
-  Cpu, 
-  Zap, 
-  CheckCircle2, 
-  AlertCircle,
-  HelpCircle,
-  Radio,
+import React from "react";
+import {
+  Menu,
+  Settings as SettingsIcon,
+  Activity,
   Terminal,
-  MessageSquare
-} from 'lucide-react';
-import SynoraLogo from './SynoraLogo';
+  TerminalSquare,
+  MessageSquare,
+  User,
+  LogOut,
+} from "lucide-react";
+import SynoraLogo from "./SynoraLogo";
 
 export default function Header({
   sidebarOpen,
@@ -21,145 +18,134 @@ export default function Header({
   activityOpen,
   setActivityOpen,
   health,
-  settings,
-  onToggleSimulation,
-  activeModelsCount = 3,
-  latestMetrics,
-  currentView = 'chat',
+  currentView = "chat",
   setCurrentView,
+  currentUser = null,
+  onOpenAuth,
+  onLogout,
 }) {
-  const isSimulated = Boolean(settings?.allow_simulation);
-  const ollamaStatus = health?.ollama?.status;
-  const isOllamaConnected = ollamaStatus === 'connected';
-  const isOmniRouteConnected = Boolean(health?.omniroute?.online || health?.omniroute?.status === 'connected');
+  const isOmniRouteConnected = Boolean(
+    health?.omniroute?.online || health?.omniroute?.status === "connected"
+  );
+  const isOllamaConnected = health?.ollama?.status === "connected";
+  const isOnline = isOmniRouteConnected || isOllamaConnected;
 
   return (
-    <header className="h-16 px-4 md:px-6 glass-header flex items-center justify-between z-30 shrink-0">
-      {/* Left: Hamburger & Brand */}
+    <header className="h-14 px-4 md:px-6 glass-header flex items-center justify-between z-30 shrink-0">
+      {/* Left: Sidebar Toggle & Brand */}
       <div className="flex items-center gap-3">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          className="p-2 rounded-lg text-[#BFB3A2] hover:text-[#F4EDE4] hover:bg-white/5 transition-colors"
           title="Toggle Sidebar"
           id="btn-toggle-sidebar"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-4 h-4" />
         </button>
 
-        <SynoraLogo size="sm" showTagline={true} />
+        <SynoraLogo size="sm" showTagline={false} />
       </div>
 
-      {/* Center: Dual Mode Switcher (SYNORA Chat vs Claw Code Studio) */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 shadow-inner">
-          <button
-            onClick={() => setCurrentView?.('chat')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
-              currentView === 'chat'
-                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Multi-Model Collaborative Chat"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">SYNORA Chat</span>
-          </button>
-          <button
-            onClick={() => setCurrentView?.('claw')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
-              currentView === 'claw'
-                ? 'bg-gradient-to-r from-purple-600 to-cyan-500 text-white shadow-md shadow-purple-900/30'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Claw Code Autonomous Coding Harness"
-          >
-            <Terminal className="w-3.5 h-3.5 text-cyan-300" />
-            <span className="font-semibold">Claw Code Studio</span>
-          </button>
-        </div>
-
-        {/* Dual Live Status Indicators: OmniRoute 376 & Claw Code */}
-        <div className="hidden lg:flex items-center gap-2">
-          {/* OmniRoute Status Pill */}
-          <div
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono transition-all ${
-              isOmniRouteConnected
-                ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
-                : 'bg-slate-900/60 border-slate-800 text-slate-400'
-            }`}
-            title="OmniRoute AI Proxy Gateway with 376 LLM Providers and auto-fallbacks"
-          >
-            <span className="relative flex h-2 w-2">
-              <span
-                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                  isOmniRouteConnected ? 'bg-cyan-400' : 'bg-amber-400'
-                }`}
-              />
-              <span
-                className={`relative inline-flex rounded-full h-2 w-2 ${
-                  isOmniRouteConnected ? 'bg-cyan-500' : 'bg-amber-500'
-                }`}
-              />
-            </span>
-            <span>⚡ OmniRoute: {isOmniRouteConnected ? `Online (${health?.omniroute?.models_count || 455})` : 'Connecting...'}</span>
-          </div>
-
-          {/* Claw Code Status Pill */}
-          <div
-            onClick={() => setCurrentView?.('claw')}
-            className="cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-300 text-[11px] font-mono hover:bg-purple-500/20 transition-all"
-            title="Claw Code Autonomous Coding Harness & 12 Native Tools"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span>🦞 Claw Code: Active ({health?.claw_code?.tools_count || 12} Tools)</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Right: Quick actions */}
-      <div className="flex items-center gap-2">
-        {/* Simulation Mode Quick Toggle */}
+      {/* Center: Clean Dual Mode Switcher */}
+      <div className="flex items-center bg-[#14100C] border border-white/10 rounded-xl p-1">
         <button
-          onClick={onToggleSimulation}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-            isSimulated
-              ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
-              : 'bg-slate-800/60 border-slate-700/60 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+          onClick={() => setCurrentView?.("chat")}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+            currentView === "chat"
+              ? "bg-[#D4963A] text-[#070605] font-semibold"
+              : "text-[#BFB3A2] hover:text-[#F4EDE4]"
           }`}
-          title="Toggle Simulation mode for instant testing while models download"
-          id="btn-toggle-simulation"
+          title="Multi-Model Chat"
         >
-          <Zap className={`w-3.5 h-3.5 ${isSimulated ? 'text-amber-400 fill-amber-400/20' : 'text-slate-400'}`} />
-          <span className="hidden sm:inline">{isSimulated ? 'Sim: ON' : 'Sim: OFF'}</span>
+          <MessageSquare className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Chat</span>
         </button>
+        <button
+          onClick={() => setCurrentView?.("claw")}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+            currentView === "claw"
+              ? "bg-[#D4963A] text-[#070605] font-semibold"
+              : "text-[#BFB3A2] hover:text-[#F4EDE4]"
+          }`}
+          title="Claw Code Autonomous Workspace"
+        >
+          <Terminal className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Claw Studio</span>
+        </button>
+        <button
+          onClick={() => setCurrentView?.("cli")}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+            currentView === "cli"
+              ? "bg-[#D4963A] text-[#070605] font-semibold"
+              : "text-[#BFB3A2] hover:text-[#F4EDE4]"
+          }`}
+          title="Secure GitHub Repo CLI Workspace"
+        >
+          <TerminalSquare className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">CLI</span>
+        </button>
+      </div>
 
-        {/* Model Activity Button */}
+      {/* Right: Compact Status, Activity, Settings */}
+      <div className="flex items-center gap-2">
+        <div
+          className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#14100C] border border-white/10 text-[11px] text-[#BFB3A2]"
+          title={
+            isOmniRouteConnected
+              ? `OmniRoute Online (${health?.omniroute?.models_count || 0} models)`
+              : isOllamaConnected
+                ? "Local Ollama Connected"
+                : "Simulation / Offline Fallback"
+          }
+        >
+          <span className={`h-2 w-2 rounded-full ${isOnline ? "bg-[#5FA876]" : "bg-[#D4963A]"}`} />
+          <span>{isOnline ? "Connected" : "Standby"}</span>
+        </div>
+
         <button
           onClick={() => setActivityOpen(!activityOpen)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
             activityOpen
-              ? 'bg-purple-600/20 border-purple-500/50 text-purple-200 shadow-[0_0_15px_rgba(168,85,247,0.25)]'
-              : 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:text-white hover:bg-slate-800/60'
+              ? "bg-[#D4963A]/15 border-[#D4963A]/45 text-[#F3C87B]"
+              : "bg-[#14100C] border-white/10 text-[#BFB3A2] hover:text-[#F4EDE4] hover:border-white/20"
           }`}
-          title="Open Model Activity & Orchestration Trace Drawer"
+          title="Model Activity"
           id="btn-model-activity"
         >
-          <Activity className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+          <Activity className="w-3.5 h-3.5 text-[#D4963A]" />
           <span className="hidden sm:inline">Activity</span>
         </button>
 
-        {/* Settings Button */}
         <button
           onClick={onOpenSettings}
-          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors border border-transparent hover:border-slate-700"
-          title="SYNORA Settings & Model Management"
+          className="p-2 rounded-lg text-[#BFB3A2] hover:text-[#F4EDE4] hover:bg-white/5 transition-colors border border-transparent hover:border-white/10"
+          title="Settings"
           id="btn-settings"
         >
           <SettingsIcon className="w-4 h-4" />
         </button>
+
+        {currentUser ? (
+          <button
+            onClick={onLogout}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-[#14100C] border border-white/10 text-[#BFB3A2] hover:text-[#F4EDE4]"
+            title={`Signed in as ${currentUser.email} — Click to sign out`}
+          >
+            <LogOut className="w-3.5 h-3.5 text-[#D4963A]" />
+            <span className="hidden md:inline max-w-[110px] truncate">
+              {currentUser.display_name || currentUser.email}
+            </span>
+          </button>
+        ) : (
+          <button
+            onClick={onOpenAuth}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#D4963A] hover:bg-[#E5A94C] text-[#070605]"
+            id="btn-sign-in"
+          >
+            <User className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Sign In</span>
+          </button>
+        )}
       </div>
     </header>
   );

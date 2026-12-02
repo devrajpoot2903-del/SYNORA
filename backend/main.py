@@ -4,8 +4,8 @@ import json
 import asyncio
 from contextlib import asynccontextmanager
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Header
+from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -13,7 +13,7 @@ from backend.config import settings
 from backend.models.registry import model_registry, ModelProfile
 from backend.core.router import router, RoutingDecision
 from backend.core.model_availability import model_availability, NoModelsAvailableError, OllamaOfflineError
-from backend.core.orchestrator import Orchestrator, OrchestrationResult, OllamaInferenceError, ModelUnavailableError
+from backend.core.orchestrator import Orchestrator, OrchestrationResult, OrchestrationPlan, StageConfig, OllamaInferenceError, ModelUnavailableError
 from backend.core.synthesizer import synthesizer, SynthesisInsight, SynthesisResult
 from backend.core.evaluator import evaluator, EvaluationMetric
 from backend.core.memory import memory
@@ -38,16 +38,29 @@ from backend.agent import (
 )
 from backend.agent.permissions import cap_permission_mode
 from backend.core.security import generate_session_token, verify_session_token
+from backend.core.rate_limit import rate_limiter
 from backend.core.workflow_router import WorkflowType
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Auto-ensure OmniRoute is running and online when SYNORA starts
+    # Start OmniRoute check/boot in the background so FastAPI doesn't block startup
+    bg_task: Optional[asyncio.Task] = None
     if settings.OMNIROUTE_ENABLED and settings.OMNIROUTE_AUTO_START:
-        await omniroute_process_manager.ensure_online_async(wait_seconds=25.0)
-    yield
-    # Cleanup on shutdown
-    omniroute_process_manager.stop_if_managed()
+        async def _boot_omniroute():
+            try:
+                await omniroute_process_manager.ensure_online_async(wait_seconds=10.0)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print(f"⚠️ [SYNORA] OmniRoute background startup check failed: {exc}")
+
+        bg_task = asyncio.create_task(_boot_omniroute())
+    try:
+        yield
+    finally:
+        if bg_task and not bg_task.done():
+            bg_task.cancel()
+        omniroute_process_manager.stop_if_managed()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -64,6 +77,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    path = request.url.path
+    client_ip = request.client.host if request.client else "unknown"
+    if path.startswith("/api/auth/"):
+        allowed, retry_after = rate_limiter.allow(f"auth:{client_ip}", max_requests=15, window_seconds=60)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many auth requests. Please wait before trying again."},
+                headers={"Retry-After": str(retry_after)},
+            )
+    elif path.startswith(("/api/chat", "/api/media/", "/api/cli/")):
+        allowed, retry_after = rate_limiter.allow(f"api:{client_ip}", max_requests=40, window_seconds=60)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Please slow down."},
+                headers={"Retry-After": str(retry_after)},
+            )
+    return await call_next(request)
 
 orchestrator = Orchestrator()
 
@@ -350,6 +386,52 @@ async def pull_model(req: PullModelRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+def apply_custom_models(routing: RoutingDecision, custom_models: Optional[List[str]]) -> OrchestrationPlan:
+    """Applies manual model selection from the UI to the routing plan."""
+    if not custom_models:
+        return routing.plan
+    cleaned = [m.strip() for m in custom_models if m and m.strip()]
+    if not cleaned:
+        return routing.plan
+
+    if len(cleaned) == 1:
+        stages = [
+            StageConfig(
+                stage_name="Direct Response",
+                role="specialist",
+                model_id=cleaned[0],
+                prompt_instruction="Provide a direct, accurate, and helpful response."
+            )
+        ]
+        plan = OrchestrationPlan(
+            task_type=routing.task_type,
+            complexity=routing.complexity,
+            stages=stages,
+            synthesis_required=False
+        )
+    else:
+        roles = ["specialist", "reviewer", "synthesizer"]
+        stages = [
+            StageConfig(
+                stage_name=f"Stage {idx + 1} ({roles[min(idx, 2)].title()})",
+                role=roles[min(idx, 2)],
+                model_id=m_id,
+                prompt_instruction=f"Execute the {roles[min(idx, 2)]} pass for the user request."
+            )
+            for idx, m_id in enumerate(cleaned)
+        ]
+        plan = OrchestrationPlan(
+            task_type=routing.task_type,
+            complexity=routing.complexity,
+            stages=stages,
+            synthesis_required=True
+        )
+
+    routing.plan = plan
+    routing.recommended_models = cleaned
+    return plan
+
+
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     """
@@ -369,8 +451,8 @@ async def chat(request: ChatRequest):
     validate_inference_mode(request.simulate)
     is_simulated = bool(request.simulate)
 
-    # Step 1: Conversation Context Retrieval
-    context = memory.get_conversation_context(session_id)
+    # Step 1: Conversation Context Retrieval (current session + cross-chat keyword memory)
+    context = memory.get_conversation_context(session_id, query=user_query)
 
     # Step 2: Multi-Factor Intelligent Routing
     try:
@@ -403,7 +485,7 @@ async def chat(request: ChatRequest):
                 "simulated": False
             }
         )
-    plan = routing.plan
+    plan = apply_custom_models(routing, request.custom_models)
 
     # Step 2b: Workflow Routing Dispatch
     # 1. Ambiguous Request -> Return Clarifying Question immediately
@@ -535,7 +617,8 @@ async def chat(request: ChatRequest):
             user_prompt=user_query,
             plan=plan,
             simulate=is_simulated,
-            attachments=raw_attachments
+            attachments=raw_attachments,
+            context=context
         )
     except ModelUnavailableError as e:
         monitor.record_request(
@@ -677,17 +760,19 @@ async def chat_stream(request: ChatRequest):
     validate_inference_mode(request.simulate)
     is_simulated = bool(request.simulate)
 
-    # If neither OmniRoute nor Ollama is reachable, fallback gracefully to development simulation mode
-    if not is_simulated and not model_availability.is_online and settings.ALLOW_SIMULATION:
-        is_simulated = True
+    # If neither OmniRoute nor Ollama is reachable, refresh once before falling back to simulation
+    if not is_simulated and not model_availability.is_online:
+        await model_availability.refresh()
+        if not model_availability.is_online and settings.ALLOW_SIMULATION:
+            is_simulated = True
 
     async def event_generator():
         # Flush initial SSE ping so HTTP 200 headers are delivered immediately to Vite proxy
         yield ": ping\n\n"
         start_total = time.perf_counter()
         
-        # 1. Context retrieval
-        context = memory.get_conversation_context(session_id)
+        # 1. Context retrieval (current session + cross-chat keyword memory)
+        context = memory.get_conversation_context(session_id, query=user_query)
         
         # 2. Routing
         try:
@@ -718,7 +803,7 @@ async def chat_stream(request: ChatRequest):
             }
             yield f"event: error\ndata: {json.dumps(err_payload)}\n\n"
             return
-        plan = routing.plan
+        plan = apply_custom_models(routing, request.custom_models)
 
         # Step 2b: Workflow Routing Dispatch for SSE Streaming
         # 1. Ambiguous Request -> Return Clarifying Question immediately
@@ -952,7 +1037,8 @@ async def chat_stream(request: ChatRequest):
                     user_prompt=user_query,
                     plan=single_plan,
                     simulate=is_simulated,
-                    attachments=raw_attachments
+                    attachments=raw_attachments,
+                    context=context
                 )
                 stage_res = single_res.stage_results[0]
             except ModelUnavailableError as e:
@@ -1355,3 +1441,278 @@ async def set_claw_workspace(req: WorkspacePathRequest):
         "success": True,
         "workspace_root": str(p)
     }
+
+
+class ImageGenerationRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=4000)
+    model: str = Field(default="pollinations/flux")
+    size: str = Field(default="1024x1024")
+
+
+class VideoGenerationRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=4000)
+    model: str = Field(default="veo-free/veo")
+
+
+class GitHubCloneRequest(BaseModel):
+    repo_url: str = Field(..., min_length=10, max_length=300)
+
+
+class WorkspaceSelectRequest(BaseModel):
+    workspace_name: str = Field(..., min_length=1, max_length=200)
+
+
+@app.post("/api/media/image")
+async def generate_image_endpoint(req: ImageGenerationRequest):
+    """Generates an image using OmniRoute's /v1/images/generations."""
+    from backend.core.omniroute_client import omniroute_client
+    return await omniroute_client.generate_image(model=req.model, prompt=req.prompt, size=req.size)
+
+
+@app.post("/api/media/video")
+async def generate_video_endpoint(req: VideoGenerationRequest):
+    """Generates a video using OmniRoute's /v1/videos/generations."""
+    from backend.core.omniroute_client import omniroute_client
+    return await omniroute_client.generate_video(model=req.model, prompt=req.prompt)
+
+
+@app.post("/api/cli/github/clone")
+async def cli_clone_github_repo(req: GitHubCloneRequest):
+    """
+    Securely clones a public GitHub HTTPS repository into an isolated workspace
+    and activates safe 'ask' permission mode.
+    """
+    from backend.core.github_workspace import clone_github_repo
+    try:
+        result = await asyncio.to_thread(clone_github_repo, req.repo_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    ws_path = result["workspace_path"]
+    tool_manager.set_workspace_root(ws_path)
+    context_loader.set_workspace_root(ws_path)
+    slash_command_registry.set_workspace_root(ws_path)
+    # Enforce safe confirmation mode by default for cloned repos
+    permission_enforcer.set_mode("ask")
+    result["permission_mode"] = permission_enforcer.mode
+    return result
+
+
+@app.get("/api/cli/workspaces")
+async def cli_list_workspaces():
+    """Lists all isolated GitHub workspaces."""
+    from backend.core.github_workspace import list_cloned_workspaces
+    return {"workspaces": list_cloned_workspaces()}
+
+
+@app.post("/api/cli/workspaces/select")
+async def cli_select_workspace(req: WorkspaceSelectRequest):
+    """Selects an existing isolated GitHub workspace safely."""
+    from backend.core.github_workspace import resolve_safe_workspace, list_top_files
+    try:
+        target = resolve_safe_workspace(req.workspace_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not target.exists() or not target.is_dir():
+        raise HTTPException(status_code=404, detail="Workspace not found.")
+    tool_manager.set_workspace_root(str(target))
+    context_loader.set_workspace_root(str(target))
+    slash_command_registry.set_workspace_root(str(target))
+    permission_enforcer.set_mode("ask")
+    return {
+        "success": True,
+        "workspace_name": req.workspace_name,
+        "workspace_path": str(target),
+        "permission_mode": permission_enforcer.mode,
+        "files": list_top_files(target),
+    }
+
+
+# -------------------------------------------------------------
+# Auth, Verification, Password Reset, Onboarding, Delete Account
+# -------------------------------------------------------------
+
+class AuthSignupRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=200)
+    password: str = Field(..., min_length=8, max_length=200)
+    display_name: str = Field(default="", max_length=100)
+
+
+class AuthLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=200)
+    password: str = Field(..., min_length=1, max_length=200)
+
+
+class VerifyEmailRequest(BaseModel):
+    email: str
+    code: str = Field(..., min_length=4, max_length=12)
+
+
+class EmailOnlyRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    code: str = Field(..., min_length=4, max_length=12)
+    new_password: str = Field(..., min_length=8, max_length=200)
+
+
+class OnboardingRequest(BaseModel):
+    display_name: str = Field(default="", max_length=100)
+
+
+class TelemetryEventRequest(BaseModel):
+    event_name: str
+    properties: Optional[Dict[str, Any]] = None
+
+
+class TelemetryErrorRequest(BaseModel):
+    source: str = "frontend"
+    message: str
+    stack: Optional[str] = None
+
+
+def _extract_user_id(authorization: Optional[str]) -> Optional[str]:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    verified = verify_session_token(authorization[7:].strip())
+    if not verified:
+        return None
+    return verified[1] if isinstance(verified, tuple) else str(verified)
+
+
+def _require_user(authorization: Optional[str]) -> Dict[str, Any]:
+    from backend.database.sqlite import get_user_by_id
+    user_id = _extract_user_id(authorization)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid or expired session.")
+    user = get_user_by_id(user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="Account not found.")
+    return user
+
+
+@app.post("/api/auth/signup")
+async def auth_signup(req: AuthSignupRequest):
+    import re
+    from backend.database.sqlite import create_user, record_app_event
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", req.email.strip()):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    try:
+        user = create_user(req.email, req.password, req.display_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    record_app_event("user_signed_up", user_id=user["id"])
+    return {
+        "success": True,
+        "message": "Account created. Please verify your email before signing in.",
+        "verification_code": user["verification_code"],
+        "user": {k: v for k, v in user.items() if k != "verification_code"},
+    }
+
+
+@app.post("/api/auth/login")
+async def auth_login(req: AuthLoginRequest):
+    from backend.database.sqlite import authenticate_user, record_app_event
+    user = authenticate_user(req.email, req.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if not user["is_verified"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Email not verified. Please verify your email before accessing your account.",
+        )
+    token = generate_session_token(session_id=user["id"], user_id=user["id"])
+    record_app_event("user_logged_in", user_id=user["id"])
+    return {"success": True, "token": token, "user": user}
+
+
+@app.post("/api/auth/logout")
+async def auth_logout():
+    return {"success": True}
+
+
+@app.get("/api/auth/me")
+async def auth_me(authorization: Optional[str] = Header(default=None)):
+    user = _require_user(authorization)
+    return {"user": user}
+
+
+@app.post("/api/auth/verify")
+async def auth_verify(req: VerifyEmailRequest):
+    from backend.database.sqlite import verify_user_email
+    if not verify_user_email(req.email, req.code):
+        raise HTTPException(status_code=400, detail="Invalid verification code or email.")
+    return {"success": True, "message": "Email verified. You can now sign in."}
+
+
+@app.post("/api/auth/resend-verification")
+async def auth_resend(req: EmailOnlyRequest):
+    from backend.database.sqlite import resend_verification_code
+    code = resend_verification_code(req.email)
+    if not code:
+        raise HTTPException(status_code=400, detail="Account not found or already verified.")
+    return {"success": True, "verification_code": code, "message": "Verification code re-sent."}
+
+
+@app.post("/api/auth/forgot-password")
+async def auth_forgot_password(req: EmailOnlyRequest):
+    from backend.database.sqlite import create_password_reset
+    code = create_password_reset(req.email)
+    return {
+        "success": True,
+        "reset_code": code,
+        "message": "If an account exists, a password reset code has been generated.",
+    }
+
+
+@app.post("/api/auth/reset-password")
+async def auth_reset_password(req: ResetPasswordRequest):
+    from backend.database.sqlite import reset_user_password
+    if not reset_user_password(req.email, req.code, req.new_password):
+        raise HTTPException(status_code=400, detail="Invalid reset code or email.")
+    return {"success": True, "message": "Password updated successfully."}
+
+
+@app.post("/api/auth/onboarding")
+async def auth_onboarding(req: OnboardingRequest, authorization: Optional[str] = Header(default=None)):
+    from backend.database.sqlite import complete_onboarding, get_user_by_id, record_app_event
+    user = _require_user(authorization)
+    complete_onboarding(user["id"], req.display_name)
+    record_app_event("user_onboarded", user_id=user["id"])
+    return {"success": True, "user": get_user_by_id(user["id"])}
+
+
+@app.delete("/api/auth/account")
+async def auth_delete_account(authorization: Optional[str] = Header(default=None)):
+    from backend.database.sqlite import delete_user_account, record_app_event
+    user = _require_user(authorization)
+    delete_user_account(user["id"])
+    record_app_event("user_deleted_account", user_id=user["id"])
+    return {"success": True, "message": "Account permanently deleted."}
+
+
+@app.post("/api/telemetry/event")
+async def telemetry_event(req: TelemetryEventRequest, authorization: Optional[str] = Header(default=None)):
+    from backend.database.sqlite import record_app_event
+    uid = _extract_user_id(authorization)
+    record_app_event(req.event_name, user_id=uid, properties=req.properties)
+    return {"success": True}
+
+
+@app.post("/api/telemetry/error")
+async def telemetry_error(req: TelemetryErrorRequest, authorization: Optional[str] = Header(default=None)):
+    from backend.database.sqlite import record_app_error
+    uid = _extract_user_id(authorization)
+    record_app_error(req.source, req.message, stack=req.stack, user_id=uid)
+    return {"success": True}
+
+
+@app.post("/api/system/backup")
+async def system_backup():
+    from backend.database.sqlite import backup_database
+    path = await asyncio.to_thread(backup_database)
+    return {"success": True, "backup_path": path}
